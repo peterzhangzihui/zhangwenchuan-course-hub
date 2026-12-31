@@ -73,7 +73,7 @@ label.f textarea{min-height:60px}
   <!-- 登录 / 管理员验证 -->
   <div class="gate" id="gate">
     <h2>管理员登录</h2>
-    <p>用张博士的微信或邮箱登录，首次进入需输入管理员验证码；验证通过后本页仅对该账号开放。</p>
+    <p>用张博士的微信或邮箱登录，首次进入需输入管理员验证码；验证通过后本页仅对该账号开放。<br>验证码可在进入后台后，到「入口与额度」页最下方修改。</p>
     <div id="gateStep1">
       <button class="btn primary" id="gateWechat" type="button" style="width:100%;padding:10px;margin-bottom:8px">微信扫码登录</button>
       <div style="display:flex;gap:8px;margin-bottom:8px">
@@ -136,7 +136,7 @@ label.f textarea{min-height:60px}
           <h3 style="margin:0">课程管理 <span class="muted" id="courseCount"></span></h3>
           <input id="courseSearch" class="search-inp" placeholder="搜索课程名 / 领域 / 行业">
         </div>
-        <p class="muted" style="margin:0 0 10px">修改、隐藏（删除）会实时同步到前台（写入 course_overrides）；「恢复原始」可清除覆盖。</p>
+        <p class="muted" style="margin:0 0 10px">修改、隐藏（删除）会实时同步到前台（写入 course_overrides）；「恢复原始」可清除覆盖。入口开关与管理员验证码在「入口与额度」页。</p>
         <div id="courseTable" style="max-height:620px;overflow:auto"></div>
       </div>
     </section>
@@ -154,6 +154,17 @@ label.f textarea{min-height:60px}
         <button class="btn primary" id="quotaSave" type="button">保存额度</button>
         <div class="msg ok hidden" id="quotaMsg"></div>
       </div>
+      <div class="panel">
+        <h3>管理员验证码</h3>
+        <p class="muted" style="margin:0 0 10px">用于首次认领管理员身份（门禁页第二步）。修改后下次认领请使用新验证码。</p>
+        <div class="grid2">
+          <label class="f">当前验证码<input id="pwOld" type="password" autocomplete="off"></label>
+          <label class="f">新验证码（6–32 位）<input id="pwNew" type="password" autocomplete="off"></label>
+        </div>
+        <label class="f" style="max-width:340px">再输一次新验证码<input id="pwNew2" type="password" autocomplete="off"></label>
+        <button class="btn primary" id="pwSave" type="button">修改验证码</button>
+        <div class="msg hidden" id="pwMsg"></div>
+      </div>
     </section>
 
     <section id="tab-audit" class="hidden">
@@ -166,7 +177,7 @@ label.f textarea{min-height:60px}
         <p class="muted" style="margin:0 0 12px">先在这里沉淀内容，后续决定对外展示时再一键开启。不会自动出现在前台页面。</p>
         <div class="grid2">
           <label class="f">对外称呼<input id="pfName" placeholder="如：张闻川 博士"></label>
-          <label class="f">身份标签<input id="pfTitle" placeholder="如：企业AI智能实战提升专家"></label>
+          <label class="f">身份标签<input id="pfTitle" placeholder="如：企业AI智能提升实战专家"></label>
         </div>
         <label class="f">一句话定位<input id="pfPitch" placeholder="如：把AI从概念讲到能落地的工作流"></label>
         <label class="f">个人简介<textarea id="pfBio" rows="5" placeholder="3–6 句：背景、专注方向、授课风格"></textarea></label>
@@ -196,10 +207,10 @@ label.f textarea{min-height:60px}
 <div class="toast" id="toast" style="position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#0e1a2b;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:99" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script src="cloud-config.js"></script>
+<script src="cloud-config.js?v=14"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js"></script>
+<script src="admin.js?v=14"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>

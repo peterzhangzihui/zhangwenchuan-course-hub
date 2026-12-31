@@ -111,17 +111,68 @@
   }
   function renderAuth() {
     var box = $('authArea');
-    if (!sdkReady) { box.innerHTML = '<span class="auth-tip">离线模式</span>'; return; }
+    if (!sdkReady) { box.innerHTML = '<span class="auth-tip">离线模式</span>'; applyGates(); return; }
     if (currentUser) {
       var name = userLabel(currentUser);
       box.innerHTML = '<button class="user-chip" id="accountBtn" type="button" title="个人中心">' + esc(name.length > 14 ? name.slice(0, 12) + '…' : name) + ' ▾</button>';
       var ab = $('accountBtn');
       if (ab) ab.onclick = openAccount;
     } else {
-      box.innerHTML = '<button class="btn-outline small" id="loginBtn" type="button">登录 / 收藏</button>';
+      box.innerHTML = '<button class="btn-outline small" id="loginBtn" type="button">登录</button>';
       var b = $('loginBtn');
       if (b) b.onclick = function () { openLogin(''); };
     }
+    applyGates();
+  }
+
+  /* ================= 登录墙：评价 / 联系方式 / 提需求 仅登录后可见 ================= */
+  function gateEnabled(k) { return flags[k] !== false; }
+  function applyGates() {
+    var needLogin = sdkReady && !currentUser;
+    var rvLocked = needLogin && gateEnabled('authwall_reviews');
+    if ($('reviewsLock')) $('reviewsLock').hidden = !rvLocked;
+    if ($('reviewsBody')) $('reviewsBody').hidden = rvLocked;
+    if (!rvLocked) renderReviews();
+    var ctLocked = needLogin && gateEnabled('authwall_contact');
+    if ($('footerContact')) $('footerContact').hidden = ctLocked;
+    if ($('footerLock')) $('footerLock').hidden = !ctLocked;
+  }
+
+  /* ================= 课程评价（翻页自动轮播 + 词云） ================= */
+  var RV = window.REVIEW_DATA || null;
+  var RV_PER = 6, rvPage = 0, rvTimer = null, rvPause = false, rvBuilt = false;
+  function rvPages() { return RV ? Math.max(1, Math.ceil(RV.quotes.length / RV_PER)) : 1; }
+  function renderReviews() {
+    if (!RV || !$('reviewsBody')) return;
+    if (!rvBuilt) {
+      $('rvScore').textContent = RV.score;
+      var max = RV.cloud.reduce(function (m, x) { return Math.max(m, x.c); }, 1);
+      $('rvCloud').innerHTML = RV.cloud.map(function (x) {
+        var r = x.c / max, sz = Math.round(12 + 10 * r);
+        return '<i class="' + (r >= .75 ? 'c1' : r >= .45 ? 'c2' : r >= .25 ? 'c3' : 'c4') + '" style="font-size:' + sz + 'px">' + esc(x.w) + '</i>';
+      }).join('');
+      rvBuilt = true;
+    }
+    rvShow(0);
+    if (!rvTimer) rvTimer = setInterval(function () {
+      if (rvPause || document.hidden || !$('reviewsBody') || $('reviewsBody').hidden) return;
+      rvShow(rvPage + 1);
+    }, 6000);
+  }
+  function rvShow(p) {
+    if (!RV) return;
+    var pages = rvPages();
+    rvPage = ((p % pages) + pages) % pages;
+    var list = RV.quotes.slice(rvPage * RV_PER, rvPage * RV_PER + RV_PER);
+    $('rvQuotes').innerHTML = list.map(function (q, i) {
+      return '<figure class="rv-q in" style="animation-delay:' + (i * 45) + 'ms"><blockquote>' + esc(q) + '</blockquote></figure>';
+    }).join('');
+    var dots = '';
+    for (var i = 0; i < pages; i++) dots += '<button type="button" class="rv-dot' + (i === rvPage ? ' active' : '') + '" data-i="' + i + '" aria-label="第 ' + (i + 1) + ' 批评价"></button>';
+    $('rvDots').innerHTML = dots;
+    Array.prototype.forEach.call($('rvDots').querySelectorAll('.rv-dot'), function (b) {
+      b.onclick = function () { rvShow(parseInt(b.getAttribute('data-i'), 10)); };
+    });
   }
   function openLogin(hint) {
     if (!sdkReady) { toast('当前为离线页面，联网后可登录'); return; }
@@ -683,6 +734,7 @@
 
   /* ================= 联系弹窗 ================= */
   function openContact(svc) {
+    if (sdkReady && !currentUser && gateEnabled('authwall_contact')) { openLogin('登录后查看联系方式，获取完整课纲'); return; }
     var C = (DATA.meta.contact || {});
     var rows = [];
     if (C.phone) rows.push('<div class="cline"><span class="ck">手机 / 微信</span><span>' + esc(C.phone) + '</span></div>');
@@ -710,6 +762,7 @@
     });
   }
   function openDemand(opts) {
+    if (sdkReady && !currentUser && gateEnabled('authwall_demand')) { openLogin('登录后提交需求，我来帮你匹配课程或定制方案'); return; }
     opts = opts || {};
     demandState.role = opts.role || '';
     demandState.need = opts.need || (current ? '获取完整课纲' : '');
@@ -736,6 +789,7 @@
   function closeDemand() { $('demandModal').hidden = true; }
   function submitDemand(e) {
     if (e) e.preventDefault();
+    if (sdkReady && !currentUser) { showDemandMsg('请先登录后再提交需求'); return; }
     var contact = ($('dmContact').value || '').trim();
     if (contact.length < 2) { showDemandMsg('请留下联系方式（微信号 / 手机号 / 邮箱）'); return; }
     if (!demandState.role) { showDemandMsg('请选择你的身份（销售 / 中介机构 / 其他）'); return; }
@@ -858,6 +912,14 @@
   $('accountModal').addEventListener('click', function (e) { if (e.target === $('accountModal')) closeAccount(); });
   $('acLogoutBtn').onclick = doLogout;
   $('wechatLoginBtn').onclick = loginWechat;
+  if ($('reviewsLoginBtn')) $('reviewsLoginBtn').onclick = function () { openLogin('登录后查看课程评价'); };
+  if ($('footerLoginBtn')) $('footerLoginBtn').onclick = function () { openLogin('登录后查看联系方式'); };
+  if ($('rvPrev')) $('rvPrev').onclick = function () { rvShow(rvPage - 1); };
+  if ($('rvNext')) $('rvNext').onclick = function () { rvShow(rvPage + 1); };
+  if ($('reviewsBody')) {
+    $('reviewsBody').addEventListener('mouseenter', function () { rvPause = true; });
+    $('reviewsBody').addEventListener('mouseleave', function () { rvPause = false; });
+  }
   $('sendCodeBtn').onclick = sendEmailCode;
   $('emailLoginBtn').onclick = submitEmailLogin;
 

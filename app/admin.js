@@ -315,6 +315,24 @@
     });
   }
 
+  function savePasscode() {
+    var o = ($('pwOld').value || '').trim(), n = ($('pwNew').value || '').trim(), n2 = ($('pwNew2').value || '').trim();
+    var m = $('pwMsg'); m.className = 'msg err'; m.hidden = false;
+    if (!o) { m.textContent = '请输入当前验证码'; return; }
+    if (n.length < 6 || n.length > 32) { m.textContent = '新验证码需 6–32 位'; return; }
+    if (n !== n2) { m.textContent = '两次输入的新验证码不一致'; return; }
+    cloud.database.rpc('set_admin_passcode', { p_old: o, p_new: n }).then(function (r) {
+      if (r.error) { m.textContent = '修改失败：' + (r.error.message || '请稍后重试'); return; }
+      var d = r.data || {};
+      if (!d.ok) {
+        m.textContent = d.error === 'bad_code' ? '当前验证码不正确' : d.error === 'bad_length' ? '新验证码长度需 6–32 位' : d.error === 'not_admin' ? '仅管理员可修改' : '修改失败';
+        return;
+      }
+      m.className = 'msg ok'; m.textContent = '管理员验证码已更新，下次认领请使用新验证码';
+      $('pwOld').value = ''; $('pwNew').value = ''; $('pwNew2').value = '';
+    }, function () { m.textContent = '网络异常，请稍后重试'; });
+  }
+
   /* ---------- 目录核对 ---------- */
   function renderAudit() {
     var A = window.AUDIT_DATA;
@@ -380,6 +398,7 @@
   $('editCancel').onclick = function () { $('editModal').hidden = true; };
   $('editSave').onclick = saveEdit;
   $('quotaSave').onclick = saveQuota;
+  $('pwSave').onclick = savePasscode;
   $('pfSave').onclick = saveProfile;
 
   /* ---------- init ---------- */

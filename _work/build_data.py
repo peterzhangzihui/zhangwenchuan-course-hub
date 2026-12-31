@@ -147,7 +147,7 @@ data = {'meta': {
     'source_files': 143,
     'source_groups': 72,
     'source_note': '来源：D:/Users/Neo/AI创业OPC/华师 目录下文件名含「对外」的 Word 课纲，共 143 份；按内容去重、剔除旧版后入库 60 门（每个时长版本独立成课，不合并）',
-    'contact': {'name': '张闻川 博士', 'title': '企业AI智能实战提升专家', 'wechat': '', 'phone': '17773100423', 'email': 'peter1982.10@163.com'}
+    'contact': {'name': '张闻川 博士', 'title': '企业AI智能提升实战专家', 'wechat': '', 'phone': '17773100423', 'email': 'peter1982.10@163.com'}
 }, 'courses': out}
 
 os.makedirs(os.path.join(W, 'app'), exist_ok=True)

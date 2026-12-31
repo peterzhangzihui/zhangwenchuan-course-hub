@@ -6,9 +6,9 @@
 <title>张闻川博士 · 课程大纲库</title>
 <meta name="description" content="用一句话描述你的行业、听众和问题，找到最合适的课程，并查看公开大纲。">
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="style2.css">
-<link rel="stylesheet" href="style3.css">
+<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style2.css?v=14">
+<link rel="stylesheet" href="style3.css?v=14">
 </head>
 <body>
 <!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
@@ -19,7 +19,7 @@
         <span class="brand-mark">闻</span>
         <span class="brand-text">
           <strong>张闻川博士</strong>
-          <small>企业AI智能实战提升专家</small>
+          <small>企业AI智能提升实战专家</small>
         </span>
       </a>
       <div class="top-actions">
@@ -116,30 +116,32 @@
     </div>
   </section>
 
-  <!-- ============ 学员评价（脱敏） ============ -->
+  <!-- ============ 课程评价（登录后可见） ============ -->
   <section class="reviews" id="reviews">
     <div class="rv-head">
-      <h2>学员现场评价</h2>
-      <p>数据来自企业内训现场的匿名课后问卷，已隐去客户与学员信息。</p>
+      <h2>课程评价</h2>
     </div>
-    <div class="rv-body">
-      <div class="rv-score">
-        <div class="rv-num">4.66<span>/ 5</span></div>
-        <div class="rv-stars" aria-hidden="true">★★★★★</div>
-        <div class="rv-meta">综合满意度</div>
-        <div class="rv-facts">
-          <div><b>568</b><span>份匿名问卷</span></div>
-          <div><b>23</b><span>场企业内训</span></div>
-          <div><b>10 月–12 月</b><span>2026 年统计区间</span></div>
-        </div>
+    <div class="rv-lock" id="reviewsLock">
+      <div class="rv-lock-text">
+        <strong>登录查看课程评价</strong>
+        <span>往期企业内训学员的真实反馈</span>
       </div>
-      <div class="rv-quotes">
-        <figure class="rv-q"><blockquote>感谢老师，打破了认知！希望自己能多用、多落地实施！</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
-        <figure class="rv-q"><blockquote>内容充实，细节到位，互动性强，记忆深刻。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
-        <figure class="rv-q"><blockquote>老师讲得很硬核，包括一些课内外的方法论。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
-        <figure class="rv-q"><blockquote>今天这堂课，让我对 AI 工具的认识实现了从 0 到 1 的跨越，也看到它对工作更高效、更便捷的解决方式。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
-        <figure class="rv-q"><blockquote>老师讲得很不错，内容非常充实，学到新思路了。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
-        <figure class="rv-q"><blockquote>很棒，实用性强。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+      <button class="btn-primary small" id="reviewsLoginBtn" type="button">登录查看</button>
+    </div>
+    <div class="rv-body" id="reviewsBody" hidden>
+      <aside class="rv-score">
+        <div class="rv-num"><span id="rvScore">4.81</span><em>/ 5</em></div>
+        <div class="rv-stars" aria-hidden="true">★★★★★</div>
+        <div class="rv-meta">学员好评评分</div>
+        <div class="rv-cloud" id="rvCloud" aria-label="学员反馈高频词"></div>
+      </aside>
+      <div class="rv-wall">
+        <div class="rv-quotes" id="rvQuotes"></div>
+        <div class="rv-nav">
+          <button class="rv-arrow" id="rvPrev" type="button" aria-label="上一批评价">‹</button>
+          <div class="rv-dots" id="rvDots"></div>
+          <button class="rv-arrow" id="rvNext" type="button" aria-label="下一批评价">›</button>
+        </div>
       </div>
     </div>
   </section>
@@ -147,8 +149,7 @@
   <!-- ============ 合作方式 ============ -->
   <section class="services" id="services">
     <div class="svc-head">
-      <h2>除了培训，还可以怎么合作</h2>
-      <p>选课只是第一步，把问题变成可落地的方案。</p>
+      <h2>合作方式</h2>
     </div>
     <div class="svc-grid">
       <article class="svc">
@@ -171,8 +172,7 @@
     <!-- 需求入口：只留给销售与中介/培训机构 -->
     <div class="demand-band" id="demandBand">
       <div class="demand-band-head">
-        <h3>没找到合适的课？直接告诉我你的需求</h3>
-        <p>留下需求，我来帮你匹配课程或定制方案。</p>
+        <p class="demand-band-lead">留下需求，我来帮你匹配课程或定制方案。</p>
       </div>
       <div class="demand-cards two">
         <button class="demand-card" type="button" data-role="销售" data-need="找课程 / 课程匹配">
@@ -189,16 +189,20 @@
 </main>
 
 <footer class="footer">
-  <div class="footer-inner footer-contact">
+  <div class="footer-inner footer-contact" id="footerContact">
     <div class="fc-qr">
       <img src="img/wechat-qr.png" alt="微信二维码" width="132" height="132">
     </div>
     <div class="fc-info">
-      <div class="fc-name">张闻川 博士 · 企业AI智能实战提升专家</div>
+      <div class="fc-name">张闻川 博士 · 企业AI智能提升实战专家</div>
       <div class="fc-line">手机 / 微信 <a href="tel:17773100423">17773100423</a> ｜ 邮箱 <a href="mailto:peter1982.10@163.com">peter1982.10@163.com</a></div>
-      <div class="fc-line fc-note" id="footerNote"></div>
     </div>
   </div>
+  <div class="footer-inner footer-lock" id="footerLock" hidden>
+    <span>登录后查看联系方式，获取完整课纲</span>
+    <button class="btn-primary small" id="footerLoginBtn" type="button">登录</button>
+  </div>
+  <div class="footer-inner footer-note-only"><span class="fc-note" id="footerNote"></span></div>
 </footer>
 
 <!-- 悬浮入口 -->
@@ -374,9 +378,10 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script src="cloud-config.js"></script>
-<script src="data.js"></script>
-<script src="search.js"></script>
-<script src="app.js"></script>
+<script src="cloud-config.js?v=14"></script>
+<script src="data.js?v=14"></script>
+<script src="search.js?v=14"></script>
+<script src="reviews.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
