@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课程库核对 · 管理页（仅本地）</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f5f7fb;color:#17212f;font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;font-size:14px;line-height:1.55}
+  .wrap{max-width:1280px;margin:0 auto;padding:26px 20px 50px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:#7c8899;font-size:13px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+  .stat{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px}
+  .stat b{display:block;font-size:26px;color:#1554d1;line-height:1.2}
+  .stat span{font-size:12.5px;color:#7c8899}
+  .stat.warn b{color:#b45309}
+  .tabs{display:flex;gap:6px;margin:10px 0 12px}
+  .tabs button{border:1px solid #e2e8f0;background:#fff;border-radius:9px;padding:7px 14px;font-size:13px;cursor:pointer;color:#48566b;font-weight:600}
+  .tabs button.on{background:#1554d1;border-color:#1554d1;color:#fff}
+  .bar{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+  .bar input{flex:1;max-width:360px;border:1px solid #e2e8f0;border-radius:9px;padding:8px 12px;font-size:13px;outline:0}
+  .bar input:focus{border-color:#9dbeff}
+  .panel{background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:#fafbfe;text-align:left;font-weight:600;color:#7c8899;font-size:12.5px;padding:9px 10px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+  td{padding:7px 10px;border-bottom:1px solid #eef2f7;vertical-align:top}
+  tr:hover td{background:#f5f9ff}
+  .no{color:#7c8899;font-variant-numeric:tabular-nums;width:40px}
+  .src{color:#7c8899;font-size:12px;word-break:break-all}
+  .badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .b-dur{background:#e7f5f1;color:#0e7c6b}
+  .b-ok{background:#e8f6e8;color:#1a7f37}
+  .b-warn{background:#fff4e0;color:#a15c07}
+  .b-bad{background:#fdeaea;color:#b91c1c}
+  a.view{color:#1554d1;text-decoration:none;font-weight:600;font-size:12.5px;white-space:nowrap}
+  .panel-note{padding:10px 12px;color:#7c8899;font-size:12.5px;border-top:1px solid #eef2f7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>课程库核对页</h1>
+  <div class="sub" id="meta"></div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs">
+    <button data-t="courses" class="on">入库课程</button>
+    <button data-t="unused">未入库文件</button>
+    <button data-t="dups">完全重复文件</button>
+  </div>
+  <div class="bar"><input id="kw" type="search" placeholder="按标题 / 文件名筛选"></div>
+  <div class="panel" id="panel"></div>
+  <div class="sub" style="margin-top:14px">说明：本页仅在本机打开（admin/audit.html），不随 app 发布上线。重新运行 <code>python admin/sync.py</code> 即可刷新数据。</div>
+</div>
+<script src="audit_data.js"></script>
+<script>
+(function(){
+  var D = window.AUDIT_DATA;
+  if(!D){ document.getElementById('panel').innerHTML='<div style="padding:20px">未找到 audit_data.js，请先在 admin 目录运行 python sync.py</div>'; return; }
+  var $ = function(id){ return document.getElementById(id); };
+  $('meta').textContent = '生成时间 ' + D.generated + ' ｜ 源目录 ' + D.root + ' ｜ 扫描「对外」docx ' + D.scanned + ' 份 ｜ 入库 ' + D.total + ' 门';
+  var miss = D.missing.length, unused = D.unused.length;
+  $('stats').innerHTML =
+    '<div class="stat"><b>'+D.scanned+'</b><span>源目录「对外」docx</span></div>' +
+    '<div class="stat"><b>'+D.total+'</b><span>已入库课程</span></div>' +
+    '<div class="stat '+(unused?'warn':'')+'"><b>'+unused+'</b><span>未入库文件（重复稿/旧版）</span></div>' +
+    '<div class="stat '+(miss?'warn':'')+'"><b>'+miss+'</b><span>入库但找不到源文件</span></div>' +
+    '<div class="stat"><b>'+D.dups.length+'</b><span>内容完全相同分组</span></div>';
+  var cur = 'courses';
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m];}); }
+  function render(){
+    var kw = ($('kw').value||'').trim().toLowerCase();
+    var html = '';
+    if(cur==='courses'){
+      html += '<table><thead><tr><th>No.</th><th>课程标题</th><th>时长</th><th>来源文件</th><th>大纲行</th><th>收益</th><th>源文件</th><th></th></tr></thead><tbody>';
+      D.courses.filter(function(c){ return !kw || (c.title+c.subtitle+c.source).toLowerCase().indexOf(kw)>=0; }).forEach(function(c){
+        html += '<tr><td class="no">'+c.no+'</td>'+
+          '<td><b>'+esc(c.title)+'</b>'+(c.subtitle?'<div class="src">'+esc(c.subtitle)+'</div>':'')+'</td>'+
+          '<td><span class="badge b-dur">'+esc(c.dur)+'</span></td>'+
+          '<td class="src">'+esc(c.source)+'</td>'+
+          '<td>'+c.rows+'</td><td>'+c.benefits+'</td>'+
+          '<td>'+(c.in_disk?'<span class="badge b-ok">在</span>':'<span class="badge b-bad">缺失</span>')+'</td>'+
+          '<td><a class="view" href="../app/index.html#c'+c.no+'" target="_blank">查看</a></td></tr>';
+      });
+      html += '</tbody></table><div class="panel-note">共 '+D.courses.length+' 门（每个时长版本独立成课，未合并）</div>';
+    } else if(cur==='unused'){
+      html += '<table><thead><tr><th>文件（相对源目录）</th><th>大小</th><th>修改时间</th><th>MD5前10位</th></tr></thead><tbody>';
+      D.unused.filter(function(f){ return !kw || (f.name+f.rel).toLowerCase().indexOf(kw)>=0; }).forEach(function(f){
+        html += '<tr><td>'+esc(f.rel)+'</td><td>'+(f.size/1024).toFixed(0)+' KB</td><td>'+esc(f.mtime)+'</td><td class="src">'+f.md5+'</td></tr>';
+      });
+      html += '</tbody></table><div class="panel-note">未入库 = 同课重复稿 / 被新版替代的旧版 / 黑名单文件。库里每门课只取「同名文件最新一份」，其余列在此处。</div>';
+    } else {
+      html += '<table><thead><tr><th>相同内容（MD5 一致）的文件</th></tr></thead><tbody>';
+      D.dups.forEach(function(g){ html += '<tr><td>'+g.map(function(x){return '<div class="src">'+esc(x)+'</div>';}).join('')+'</td></tr>'; });
+      html += '</tbody></table><div class="panel-note">同一份课纲在多个目录下存在完全相同的副本（共 '+D.dups.length+' 组）</div>';
+    }
+    $('panel').innerHTML = html;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function(b){
+    b.onclick = function(){ cur = b.getAttribute('data-t'); document.querySelectorAll('#tabs button').forEach(function(x){x.classList.toggle('on', x===b);}); render(); };
+  });
+  $('kw').oninput = render;
+  render();
+})();
+</script>
+</body>
+</html>

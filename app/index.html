@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>张闻川博士 · 课程大纲库</title>
+<meta name="description" content="用一句话描述你的行业、听众和问题，找到最合适的课程，并查看公开大纲。">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style2.css">
+<link rel="stylesheet" href="style3.css">
+</head>
+<body>
+<!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
+<header class="site-header" id="siteHeader">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#" id="brandLink">
+        <span class="brand-mark">闻</span>
+        <span class="brand-text">
+          <strong>张闻川博士</strong>
+          <small>企业AI智能实战提升专家</small>
+        </span>
+      </a>
+      <div class="top-actions">
+        <a class="btn-ghost" href="#services" id="navServices">合作方式</a>
+        <button class="btn-ghost" id="demandBtn" type="button">提需求</button>
+        <button class="btn-ghost" id="favBtn" type="button" aria-pressed="false">我的收藏 <b id="favCount">0</b></button>
+        <button class="btn-ghost" id="homeBtn" type="button">全部课程</button>
+        <span class="auth-area" id="authArea"></span>
+        <button class="btn-primary small" id="askBtn" type="button">获取完整课纲</button>
+      </div>
+    </div>
+  </div>
+  <div class="search-dock" id="searchDock">
+    <div class="search-dock-inner">
+      <div class="searchbox" role="search">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.3 15.3L20 20"/></svg>
+        </span>
+        <input id="q" type="text" autocomplete="off" placeholder="例如：制造业中高层，想了解AI怎么在工厂落地" aria-label="输入你的需求">
+        <button class="btn-primary" id="searchBtn" type="button">找课程</button>
+      </div>
+      <div class="quota-row">
+        <span class="quota" id="quotaBar">今日可体验 3 次 · 登录后每天 10 次</span>
+        <span class="quota-tip" id="quotaTip">每次「找课程」消耗 1 次 · 每天 0 点恢复</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ 标题与示例（随页面滚动） ============ -->
+  <section class="hero" id="hero">
+    <h1>说清你的场景，<br class="mobile-br">帮你找到最合适的课</h1>
+    <p class="hero-sub"><span id="heroTotal">46</span> 门对外课程 · 输入行业、培训对象和想解决的问题，直接看大纲判断适不适合</p>
+    <div class="examples" id="examples">
+      <span class="examples-label">试试这样问：</span>
+      <button type="button" data-q="制造业中高层，想学AI怎么在工厂落地">制造业中高层，AI怎么落地</button>
+      <button type="button" data-q="零基础的员工想学WorkBuddy">零基础学WorkBuddy</button>
+      <button type="button" data-q="半天时间给管理层讲AI趋势">半天给管理层讲AI趋势</button>
+      <button type="button" data-q="销售团队怎么用AI找客户">销售用AI找客户</button>
+      <button type="button" data-q="HR想用AI做绩效考核数据分析">HR做绩效考核分析</button>
+    </div>
+  </section>
+
+  <!-- ============ 筛选 ============ -->
+  <section class="filters" id="filters" aria-label="筛选">
+    <div class="filter-row">
+      <span class="filter-label">主题领域</span>
+      <div class="chips" id="domainChips"></div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">培训对象</span>
+      <div class="chips" id="audChips"></div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">所属行业</span>
+      <div class="chips" id="indChips"></div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">培训时长</span>
+      <div class="chips" id="durChips"></div>
+    </div>
+  </section>
+
+  <!-- ============ 结果 ============ -->
+  <section class="results" id="results">
+    <div class="results-head">
+      <div class="results-head-l">
+        <div id="resultsTitle">全部课程</div>
+        <div class="results-sub" id="resultsSub"></div>
+      </div>
+      <div class="view-toggle" id="viewToggle" role="tablist" aria-label="切换展示方式">
+        <button type="button" data-view="card" class="active" role="tab" aria-selected="true">卡片视图</button>
+        <button type="button" data-view="table" role="tab" aria-selected="false">表格视图</button>
+      </div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="table-wrap" id="tableWrap" hidden>
+      <table class="course-table">
+        <thead>
+          <tr><th class="c-no">No.</th><th class="c-name">课程名称</th><th class="c-dur">时长</th><th class="c-dom">主题领域</th><th class="c-ind">所属行业</th><th class="c-aud">培训对象</th><th class="c-tag">标签</th></tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="pager" id="pager" hidden></div>
+    <div class="empty" id="empty" hidden>
+      <h3>没有找到匹配的课程</h3>
+      <p>换个说法再试：说明 <strong>行业</strong>、<strong>培训对象</strong>、<strong>想解决的问题</strong>；也可以直接留下需求，我来帮你匹配。</p>
+      <div class="empty-actions">
+        <button class="btn-primary" id="resetBtn" type="button">清空条件，看全部课程</button>
+        <button class="btn-outline" id="askBtn2" type="button">留下需求</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 学员评价（脱敏） ============ -->
+  <section class="reviews" id="reviews">
+    <div class="rv-head">
+      <h2>学员现场评价</h2>
+      <p>数据来自企业内训现场的匿名课后问卷，已隐去客户与学员信息。</p>
+    </div>
+    <div class="rv-body">
+      <div class="rv-score">
+        <div class="rv-num">4.66<span>/ 5</span></div>
+        <div class="rv-stars" aria-hidden="true">★★★★★</div>
+        <div class="rv-meta">综合满意度</div>
+        <div class="rv-facts">
+          <div><b>568</b><span>份匿名问卷</span></div>
+          <div><b>23</b><span>场企业内训</span></div>
+          <div><b>10 月–12 月</b><span>2026 年统计区间</span></div>
+        </div>
+      </div>
+      <div class="rv-quotes">
+        <figure class="rv-q"><blockquote>感谢老师，打破了认知！希望自己能多用、多落地实施！</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+        <figure class="rv-q"><blockquote>内容充实，细节到位，互动性强，记忆深刻。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+        <figure class="rv-q"><blockquote>老师讲得很硬核，包括一些课内外的方法论。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+        <figure class="rv-q"><blockquote>今天这堂课，让我对 AI 工具的认识实现了从 0 到 1 的跨越，也看到它对工作更高效、更便捷的解决方式。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+        <figure class="rv-q"><blockquote>老师讲得很不错，内容非常充实，学到新思路了。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+        <figure class="rv-q"><blockquote>很棒，实用性强。</blockquote><figcaption>内训学员 · 匿名</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 合作方式 ============ -->
+  <section class="services" id="services">
+    <div class="svc-head">
+      <h2>除了培训，还可以怎么合作</h2>
+      <p>选课只是第一步，把问题变成可落地的方案。</p>
+    </div>
+    <div class="svc-grid">
+      <article class="svc">
+        <h3>企业内训</h3>
+        <p>按行业和岗位定制案例，天数与深度可调。</p>
+        <button class="btn-outline small" type="button" data-svc="企业内训">咨询内训方案</button>
+      </article>
+      <article class="svc">
+        <h3>咨询诊断</h3>
+        <p>盘点场景、排优先级、测算投入产出。</p>
+        <button class="btn-outline small" type="button" data-svc="咨询诊断">预约咨询诊断</button>
+      </article>
+      <article class="svc">
+        <h3>陪跑辅导</h3>
+        <p>带团队跑通第一个场景，再沉淀复制。</p>
+        <button class="btn-outline small" type="button" data-svc="陪跑辅导">了解陪跑辅导</button>
+      </article>
+    </div>
+
+    <!-- 需求入口：只留给销售与中介/培训机构 -->
+    <div class="demand-band" id="demandBand">
+      <div class="demand-band-head">
+        <h3>没找到合适的课？直接告诉我你的需求</h3>
+        <p>留下需求，我来帮你匹配课程或定制方案。</p>
+      </div>
+      <div class="demand-cards two">
+        <button class="demand-card" type="button" data-role="销售" data-need="找课程 / 课程匹配">
+          <strong>我是销售</strong>
+          <span>客户要的课没找到？把行业和对象告诉我。</span>
+        </button>
+        <button class="demand-card" type="button" data-role="中介 / 培训机构" data-need="找课程 / 课程匹配">
+          <strong>我是中介 / 培训机构</strong>
+          <span>客户有需求？我来给课纲和方案。</span>
+        </button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-inner footer-contact">
+    <div class="fc-qr">
+      <img src="img/wechat-qr.png" alt="微信二维码" width="132" height="132">
+    </div>
+    <div class="fc-info">
+      <div class="fc-name">张闻川 博士 · 企业AI智能实战提升专家</div>
+      <div class="fc-line">手机 / 微信 <a href="tel:17773100423">17773100423</a> ｜ 邮箱 <a href="mailto:peter1982.10@163.com">peter1982.10@163.com</a></div>
+      <div class="fc-line fc-note" id="footerNote"></div>
+    </div>
+  </div>
+</footer>
+
+<!-- 悬浮入口 -->
+<button class="float-cta" id="floatDemand" type="button">提需求 / 联系</button>
+
+<!-- ============ 详情抽屉 ============ -->
+<div class="overlay" id="overlay" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="课程详情">
+  <div class="drawer-head">
+    <div class="drawer-head-text">
+      <div class="drawer-tags" id="dTags"></div>
+      <h2 id="dTitle"></h2>
+    </div>
+    <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <div class="drawer-foot-text">需要完整版课纲？</div>
+    <div class="drawer-foot-actions">
+      <button class="btn-outline small" id="favDetailBtn" type="button">收藏</button>
+      <button class="btn-outline small" id="copyLinkBtn" type="button">复制链接</button>
+      <button class="btn-primary small" id="askBtn3" type="button">获取完整课纲</button>
+    </div>
+  </div>
+</aside>
+
+<!-- ============ 获取完整课纲弹窗 ============ -->
+<div class="modal" id="contactModal" hidden role="dialog" aria-modal="true" aria-label="获取完整课纲">
+  <div class="modal-card">
+    <button class="drawer-close modal-close" id="contactClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker" id="contactKicker">获取完整课纲</div>
+    <h3 id="contactTitle">《课程》完整版课纲</h3>
+    <p class="modal-desc" id="contactDesc">含逐页内容、案例、工具模板与报价。</p>
+    <div class="contact-grid">
+      <div class="contact-qr"><img src="img/wechat-qr.png" alt="微信二维码" width="156" height="156"></div>
+      <div class="contact-box" id="contactBox"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="copyLinkBtn2" type="button">复制本课链接</button>
+      <button class="btn-outline" id="contactDemandBtn" type="button">留下需求</button>
+    </div>
+    <div class="modal-note">加微信请备注「课程名」，或把课程链接直接发我。</div>
+  </div>
+</div>
+
+<!-- ============ 登录弹窗（微信为主） ============ -->
+<div class="modal" id="loginModal" hidden role="dialog" aria-modal="true" aria-label="登录">
+  <div class="modal-card">
+    <button class="drawer-close modal-close" id="loginClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker">登录</div>
+    <h3>微信扫码登录</h3>
+    <p class="modal-desc" id="loginHint">每天可检索 10 次，收藏自动同步。登录只用于记录额度与收藏，不收费、不发消息。</p>
+    <div class="login-pane" id="paneWechat">
+      <button class="btn-primary wide" id="wechatLoginBtn" type="button">微信扫码登录</button>
+      <p class="modal-note">手机微信扫码确认即可，无需注册。</p>
+    </div>
+    <div class="login-alt">
+      <button type="button" class="link-btn" id="emailToggle">使用邮箱验证码登录</button>
+    </div>
+    <div class="login-pane" id="paneEmail" hidden>
+      <label class="field"><span>邮箱</span><input id="loginEmail" type="email" placeholder="name@example.com" autocomplete="email"></label>
+      <div class="field-row">
+        <label class="field flex1"><span>验证码</span><input id="loginCode" type="text" inputmode="numeric" placeholder="6 位验证码" autocomplete="one-time-code"></label>
+        <button class="btn-outline code-btn" id="sendCodeBtn" type="button">获取验证码</button>
+      </div>
+      <button class="btn-primary wide" id="emailLoginBtn" type="button">登录 / 注册</button>
+    </div>
+    <div class="login-msg" id="loginMsg" hidden></div>
+  </div>
+</div>
+
+<!-- ============ 个人中心 ============ -->
+<div class="modal" id="accountModal" hidden role="dialog" aria-modal="true" aria-label="个人中心">
+  <div class="modal-card">
+    <button class="drawer-close modal-close" id="accountClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker">个人中心</div>
+    <div class="ac-head">
+      <div class="ac-avatar" id="acAvatar">我</div>
+      <div class="ac-who"><strong id="acName">我的账号</strong><span id="acSub">已登录</span></div>
+    </div>
+    <div class="ac-grid">
+      <div class="ac-cell"><span>今日检索余额</span><b id="acQuota">—</b></div>
+      <div class="ac-cell"><span>我的收藏</span><b id="acFavN">0 门</b></div>
+    </div>
+    <div class="ac-sec">
+      <div class="ac-sec-title">我收藏的课程</div>
+      <div class="ac-favs" id="acFavs"></div>
+    </div>
+    <div class="modal-actions ac-actions">
+      <button class="btn-outline" id="acAdminBtn" type="button" hidden>管理后台</button>
+      <button class="btn-outline" id="acLogoutBtn" type="button">退出登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 需求登记弹窗（销售 / 中介机构） ============ -->
+<div class="modal" id="demandModal" hidden role="dialog" aria-modal="true" aria-label="提交需求">
+  <div class="modal-card modal-wide">
+    <button class="drawer-close modal-close" id="demandClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker" id="demandKicker">提需求</div>
+    <h3 id="demandTitle">留下需求，我来联系你</h3>
+    <p class="modal-desc">匹配课程、发送完整课纲，或沟通内训 / 咨询 / 陪跑。</p>
+    <form id="demandForm" class="demand-form" autocomplete="off">
+      <div class="fm-group">
+        <span class="fm-label">我是</span>
+        <div class="opt-chips" id="roleChips">
+          <button type="button" class="opt-chip" data-v="销售">销售</button>
+          <button type="button" class="opt-chip" data-v="中介 / 培训机构">中介 / 培训机构</button>
+          <button type="button" class="opt-chip" data-v="其他">其他</button>
+        </div>
+      </div>
+      <div class="fm-group">
+        <span class="fm-label">我想咨询</span>
+        <div class="opt-chips" id="needChips">
+          <button type="button" class="opt-chip" data-v="获取完整课纲">获取完整课纲</button>
+          <button type="button" class="opt-chip" data-v="找课程 / 课程匹配">找课程 / 课程匹配</button>
+          <button type="button" class="opt-chip" data-v="企业内训定制">企业内训定制</button>
+          <button type="button" class="opt-chip" data-v="咨询诊断">咨询诊断</button>
+          <button type="button" class="opt-chip" data-v="陪跑辅导">陪跑辅导</button>
+        </div>
+      </div>
+      <div class="fm-grid2">
+        <label class="field"><span>怎么称呼你 <em>*</em></span><input id="dmName" type="text" maxlength="60" placeholder="如：李经理"></label>
+        <label class="field"><span>联系方式 <em>*</em></span><input id="dmContact" type="text" maxlength="120" placeholder="微信号 / 手机号 / 邮箱"></label>
+      </div>
+      <div class="fm-grid2">
+        <label class="field"><span>单位 / 机构（选填）</span><input id="dmOrg" type="text" maxlength="120" placeholder="如：某培训公司"></label>
+        <label class="field"><span>需求一句话</span><input id="dmMessage" type="text" maxlength="300" placeholder="如：客户是制造企业，40 位中层，1 天 AI 培训"></label>
+      </div>
+      <div class="form-msg" id="demandMsg" hidden></div>
+      <div class="modal-actions">
+        <button class="btn-primary" id="demandSubmit" type="submit">提交需求</button>
+        <button class="btn-outline" type="button" id="demandCancel">取消</button>
+      </div>
+      <p class="modal-note">仅用于回复本次需求，不公开、不用于其他用途。</p>
+    </form>
+    <div class="demand-ok" id="demandOk" hidden>
+      <div class="ok-mark">✓</div>
+      <h4>需求已提交</h4>
+      <p>想更快？直接扫码或电话联系。</p>
+      <div class="contact-grid">
+        <div class="contact-qr"><img src="img/wechat-qr.png" alt="微信二维码" width="156" height="156"></div>
+        <div class="contact-box">
+          <div class="cline"><span class="ck">手机 / 微信</span><span>17773100423</span></div>
+          <div class="cline"><span class="ck">邮箱</span><span>peter1982.10@163.com</span></div>
+        </div>
+      </div>
+      <div class="modal-actions"><button class="btn-primary" id="demandDone" type="button">完成</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 额度用尽弹窗 ============ -->
+<div class="modal" id="quotaModal" hidden role="dialog" aria-modal="true" aria-label="今日检索次数已用完">
+  <div class="modal-card">
+    <button class="drawer-close modal-close" id="quotaClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker">今日检索次数已用完</div>
+    <h3>明天 0 点恢复</h3>
+    <p class="modal-desc">着急找课？直接扫码或电话联系，也可以留下需求。</p>
+    <div class="contact-grid">
+      <div class="contact-qr"><img src="img/wechat-qr.png" alt="微信二维码" width="156" height="156"></div>
+      <div class="contact-box">
+        <div class="cline"><span class="ck">手机 / 微信</span><span>17773100423</span></div>
+        <div class="cline"><span class="ck">邮箱</span><span>peter1982.10@163.com</span></div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="quotaDemandBtn" type="button">留下需求</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="cloud-config.js"></script>
+<script src="data.js"></script>
+<script src="search.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

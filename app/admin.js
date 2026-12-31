@@ -1,0 +1,392 @@
+/* 管理后台：登录 → 管理员验证 → 访问概览 / 需求线索 / 课程管理 / 入口开关 / 目录核对 */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var CFG = window.APP_CLOUD || {};
+  var cloud = null;
+  if (window.WorkBuddyCloud && CFG.publishableKey) {
+    cloud = window.WorkBuddyCloud.createWorkBuddyCloud({ endpoint: CFG.endpoint, oauthRelayBaseUrl: CFG.oauthRelayBaseUrl, publishableKey: CFG.publishableKey });
+  }
+  var isAdmin = false, user = null;
+  var events = [], leads = [], flags = [], overrides = {}, cfg = {}, courses = (window.COURSE_DATA ? window.COURSE_DATA.courses : []);
+  var courseByNo = {}; courses.forEach(function (c) { courseByNo[c.no] = c; });
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso); if (isNaN(d.getTime())) return String(iso);
+    function p(n) { return ('0' + n).slice(-2); }
+    return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function todayStr() {
+    var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function () { t.hidden = true; }, 2200); }
+  function showGateMsg(m) { var e = $('gateMsg'); e.textContent = m; e.hidden = false; }
+  function hideGateMsg() { $('gateMsg').hidden = true; }
+
+  /* ---------- 登录 ---------- */
+  function gateWechat() {
+    var back = new URL(location.href); back.pathname = '/admin.html';
+    ['code', 'state', 'provider', 'error'].forEach(function (k) { back.searchParams.delete(k); });
+    cloud.auth.signInWithOAuth({ provider: 'wechat', redirectTo: back.toString() }).then(function (r) {
+      if (r.error) { showGateMsg('微信登录失败：' + (r.error.message || '') + '（可改用邮箱验证码）'); return; }
+      if (r.data && r.data.url) location.assign(r.data.url);
+    });
+  }
+  var pendingOtp = null;
+  function gateSendCode() {
+    var email = ($('gateEmail').value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showGateMsg('请输入正确邮箱'); return; }
+    cloud.auth.sendOtp({ email: email }).then(function (r) {
+      if (r.error) { showGateMsg('发送失败：' + (r.error.message || '')); return; }
+      pendingOtp = { email: email, verificationId: r.data.verificationId, isExistingUser: r.data.isExistingUser };
+      hideGateMsg(); toast('验证码已发送');
+    });
+  }
+  function gateEmailLogin() {
+    var email = ($('gateEmail').value || '').trim(), code = ($('gateCode').value || '').trim();
+    if (!pendingOtp || pendingOtp.email !== email) { showGateMsg('请先获取验证码'); return; }
+    cloud.auth.verifyOtp({ email: email, verificationId: pendingOtp.verificationId, isExistingUser: pendingOtp.isExistingUser, token: code }).then(function (r) {
+      if (r.error) { showGateMsg('登录失败：' + (r.error.message || '')); return; }
+      pendingOtp = null; hideGateMsg(); boot();
+    });
+  }
+  function gateClaim() {
+    var pass = ($('gatePass').value || '').trim();
+    if (!pass) { showGateMsg('请输入管理员验证码'); return; }
+    cloud.database.rpc('claim_admin', { p_code: pass }).then(function (r) {
+      if (r.error) { showGateMsg('验证失败：' + (r.error.message || '')); return; }
+      if (!r.data || !r.data.ok) { showGateMsg(r.data && r.data.error === 'bad_code' ? '管理员验证码不正确' : '验证失败，请重试'); return; }
+      hideGateMsg(); showApp();
+    });
+  }
+  function logout() {
+    cloud.auth.signOut().then(function () { location.reload(); });
+  }
+
+  /* ---------- 启动 ---------- */
+  function handleCallback() {
+    var u = new URL(location.href);
+    if (!u.searchParams.has('code') && !u.searchParams.has('error')) return Promise.resolve();
+    if (u.searchParams.get('provider') !== 'wechat') return Promise.resolve();
+    if (typeof cloud.auth.handleWechatWebCallback !== 'function') return Promise.resolve();
+    return cloud.auth.handleWechatWebCallback.call(cloud.auth).then(function (res) {
+      if (res && res.error) showGateMsg('微信登录失败：' + (res.error.message || ''));
+      if (res && res.data) {
+        ['code', 'state', 'provider'].forEach(function (k) { u.searchParams.delete(k); });
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+    });
+  }
+  function boot() {
+    return cloud.auth.getSession().then(function (r) {
+      if (r.error || !r.data || !r.data.user) { $('gateStep1').classList.remove('hidden'); $('gateStep2').classList.add('hidden'); return; }
+      user = r.data.user; $('who').textContent = user.email || user.phone || user.name || '已登录';
+      return cloud.database.rpc('is_admin').then(function (a) {
+        if (a.error) { showGateMsg('检查权限失败：' + (a.error.message || '')); return; }
+        if (a.data === true) { isAdmin = true; showApp(); }
+        else { $('gateStep1').classList.add('hidden'); $('gateStep2').classList.remove('hidden'); $('gate').classList.remove('hidden'); }
+      });
+    });
+  }
+  function showApp() {
+    $('gate').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    $('logoutBtn').classList.remove('hidden');
+    loadData().then(renderAll);
+  }
+  function loadData() {
+    var q = [
+      cloud.database.from('events').select('id,owner_id,kind,payload,path,created_at').order('id', { ascending: false }).limit(3000),
+      cloud.database.from('leads').select('*').order('id', { ascending: false }),
+      cloud.database.from('feature_flags').select('*').order('key'),
+      cloud.database.from('course_overrides').select('*'),
+      cloud.database.from('app_config').select('*')
+    ];
+    return Promise.all(q).then(function (r) {
+      events = (r[0].data || []); leads = (r[1].data || []); flags = (r[2].data || []);
+      overrides = {}; (r[3].data || []).forEach(function (o) { overrides[o.course_no] = o; });
+      cfg = {}; (r[4].data || []).forEach(function (c) { cfg[c.key] = c.value; });
+    });
+  }
+
+  /* ---------- 概览 ---------- */
+  function renderOverview() {
+    var views = events.filter(function (e) { return e.kind === 'view'; });
+    var searches = events.filter(function (e) { return e.kind === 'search'; });
+    var courseViews = events.filter(function (e) { return e.kind === 'course_view'; });
+    var today = todayStr();
+    var visitors = {};
+    events.forEach(function (e) { if (e.owner_id) visitors[e.owner_id] = 1; else if (e.payload && e.payload.sid) visitors['sid:' + e.payload.sid] = 1; });
+    var todayViews = views.filter(function (e) { return fmtTime(e.created_at).indexOf('') === 0 && e.created_at && new Date(e.created_at).toDateString() === new Date().toDateString(); });
+    var metrics = [
+      ['访问次数', views.length], ['独立访客', Object.keys(visitors).length], ['今日访问', todayViews.length],
+      ['登录用户', Object.keys(visitors).filter(function (k) { return k.indexOf('sid:') !== 0; }).length],
+      ['检索次数', searches.length], ['课程查看', courseViews.length], ['需求线索', leads.length], ['未处理线索', leads.filter(function (l) { return l.status === 'new'; }).length]
+    ];
+    $('metrics').innerHTML = metrics.map(function (m) { return '<div class="metric"><b>' + m[1] + '</b><span>' + m[0] + '</span></div>'; }).join('');
+
+    var sq = {};
+    searches.forEach(function (e) { var t = (e.payload && e.payload.q || '').trim(); if (t) sq[t] = (sq[t] || 0) + 1; });
+    var sqList = Object.keys(sq).map(function (k) { return [k, sq[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 20);
+    $('topSearches').innerHTML = sqList.length
+      ? '<table><thead><tr><th>搜索词</th><th>次数</th></tr></thead><tbody>' + sqList.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<p class="muted">暂无搜索记录</p>';
+
+    var cv = {};
+    courseViews.forEach(function (e) { var no = e.payload && e.payload.no; if (no) cv[no] = (cv[no] || 0) + 1; });
+    var cvList = Object.keys(cv).map(function (k) { return [k, cv[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 15);
+    $('topCourses').innerHTML = cvList.length
+      ? '<table><thead><tr><th>课程</th><th>查看次数</th></tr></thead><tbody>' + cvList.map(function (x) {
+          var c = courseByNo[x[0]];
+          return '<tr><td>No.' + x[0] + ' ' + esc(c ? c.title : '—') + '</td><td>' + x[1] + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="muted">暂无课程查看记录</p>';
+
+    var kindLabel = { view: '访问页面', search: '搜索', course_view: '查看课程', click: '点击', lead_submit: '提交需求' };
+    $('recentEvents').innerHTML = '<table><thead><tr><th>时间</th><th>用户</th><th>行为</th><th>详情</th></tr></thead><tbody>' +
+      events.slice(0, 150).map(function (e) {
+        var p = e.payload || {}, detail = '';
+        if (e.kind === 'search') detail = '「' + esc(p.q || '') + '」';
+        else if (e.kind === 'course_view') detail = 'No.' + p.no + ' ' + esc(p.title || '');
+        else if (e.kind === 'click') detail = esc(p.target || '') + (p.no ? ' No.' + p.no : '');
+        else if (e.kind === 'lead_submit') detail = esc(p.role || '') + ' · ' + esc(p.need || '');
+        else if (e.kind === 'view') detail = esc(e.path || '');
+        return '<tr><td style="white-space:nowrap">' + fmtTime(e.created_at) + '</td><td>' + (e.owner_id ? esc(e.owner_id.slice(0, 8)) : '游客') + '</td><td>' + esc(kindLabel[e.kind] || e.kind) + '</td><td>' + detail + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  /* ---------- 需求线索 ---------- */
+  function renderLeads() {
+    var filter = $('leadFilter').value;
+    var list = leads.filter(function (l) { return !filter || l.status === filter; });
+    $('leadCount').textContent = '共 ' + list.length + ' 条';
+    if (!list.length) { $('leadsTable').innerHTML = '<p class="muted">暂无需求线索</p>'; return; }
+    $('leadsTable').innerHTML = '<table><thead><tr><th>时间</th><th>姓名 / 联系方式</th><th>身份</th><th>需求</th><th>单位 / 课程</th><th>描述</th><th>状态</th><th>备注</th></tr></thead><tbody>' +
+      list.map(function (l) {
+        var st = l.status || 'new';
+        var c = l.course_no ? courseByNo[l.course_no] : null;
+        return '<tr data-id="' + l.id + '">' +
+          '<td style="white-space:nowrap">' + fmtTime(l.created_at) + '</td>' +
+          '<td><b>' + esc(l.name || '—') + '</b><br>' + esc(l.contact || '') + '</td>' +
+          '<td>' + esc(l.role_type || '') + '</td>' +
+          '<td>' + esc(l.need_type || '') + '</td>' +
+          '<td>' + esc(l.org || '') + (c ? '<br>No.' + l.course_no + ' ' + esc(c.title) : '') + '</td>' +
+          '<td style="max-width:240px">' + esc(l.message || '') + '</td>' +
+          '<td><select class="lead-status">' + [['new', '待联系'], ['contacted', '已联系'], ['done', '已完成']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (st === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') + '</select></td>' +
+          '<td><input class="lead-note" value="' + esc(l.admin_note || '') + '" placeholder="备注" style="width:120px"><button class="btn sm lead-save" type="button">保存</button></td>' +
+        '</tr>';
+      }).join('') + '</tbody></table>';
+    Array.prototype.forEach.call(document.querySelectorAll('.lead-save'), function (b) {
+      b.onclick = function () {
+        var tr = b.closest('tr'), id = parseInt(tr.getAttribute('data-id'), 10);
+        var status = tr.querySelector('.lead-status').value, note = tr.querySelector('.lead-note').value;
+        b.disabled = true;
+        cloud.database.from('leads').update({ status: status, admin_note: note }).eq('id', id).select().then(function (r) {
+          b.disabled = false;
+          if (r.error) { toast('保存失败：' + (r.error.message || '')); return; }
+          if (!r.data || !r.data.length) { toast('保存失败：无权限'); return; }
+          var l = leads.filter(function (x) { return x.id === id; })[0]; if (l) { l.status = status; l.admin_note = note; }
+          toast('已保存');
+        });
+      };
+    });
+  }
+
+  /* ---------- 课程管理 ---------- */
+  function mergedCourse(c) {
+    var o = overrides[c.no];
+    if (!o || !o.patch) return c;
+    var copy = {}; for (var k in c) copy[k] = c[k];
+    Object.keys(o.patch).forEach(function (k) { copy[k] = o.patch[k]; });
+    return copy;
+  }
+  function renderCourses() {
+    var kw = ($('courseSearch').value || '').trim().toLowerCase();
+    var list = courses.filter(function (c) {
+      if (!kw) return true;
+      var m = mergedCourse(c);
+      return (m.title + ' ' + (m.subtitle || '') + ' ' + (m.domain || '') + ' ' + (m.industries || []).join(' ') + ' ' + (m.roles || []).join(' ')).toLowerCase().indexOf(kw) >= 0;
+    });
+    $('courseCount').textContent = '共 ' + list.length + ' / ' + courses.length + ' 门 · 已隐藏 ' + Object.keys(overrides).filter(function (k) { return overrides[k].hidden; }).length + ' 门';
+    $('courseTable').innerHTML = '<table><thead><tr><th>No.</th><th>课程名称</th><th>时长</th><th>领域</th><th>行业</th><th>对象</th><th>状态</th><th>操作</th></tr></thead><tbody>' +
+      list.map(function (c) {
+        var o = overrides[c.no] || {}; var m = mergedCourse(c);
+        var tag = o.hidden ? '<span class="pill hide">已隐藏</span>' : (o.patch && Object.keys(o.patch).length ? '<span class="pill contacted">已编辑</span>' : '<span class="pill done">正常</span>');
+        return '<tr><td>' + c.no + '</td><td><b>' + esc(m.title) + '</b><br><span class="muted">' + esc(m.subtitle || '') + '</span></td>' +
+          '<td>' + esc((m.durs || []).join('/')) + '</td><td>' + esc(m.domain) + '</td><td>' + esc((m.industries || []).join('·')) + '</td><td>' + esc((m.roles || []).slice(0, 3).join('·')) + '</td>' +
+          '<td>' + tag + '</td><td><div class="row-actions">' +
+          '<button class="btn sm" data-act="edit" data-no="' + c.no + '">编辑</button>' +
+          '<button class="btn sm ' + (o.hidden ? '' : 'danger') + '" data-act="' + (o.hidden ? 'show' : 'hide') + '" data-no="' + c.no + '">' + (o.hidden ? '恢复显示' : '删除') + '</button>' +
+          '<button class="btn sm" data-act="reset" data-no="' + c.no + '">恢复原始</button></div></td></tr>';
+      }).join('') + '</tbody></table>';
+    Array.prototype.forEach.call($('courseTable').querySelectorAll('button[data-act]'), function (b) {
+      b.onclick = function () { courseAction(b.getAttribute('data-act'), parseInt(b.getAttribute('data-no'), 10)); };
+    });
+  }
+  function saveOverride(no, patch, hidden) {
+    var existing = overrides[no] || {};
+    var row = { course_no: no, hidden: hidden != null ? hidden : !!existing.hidden, patch: patch != null ? patch : (existing.patch || {}) };
+    return cloud.database.from('course_overrides').upsert(row).select().then(function (r) {
+      if (r.error) { toast('保存失败：' + (r.error.message || '')); return false; }
+      if (!r.data || !r.data.length) { toast('保存失败：无管理员权限'); return false; }
+      overrides[no] = { course_no: no, hidden: row.hidden, patch: row.patch };
+      return true;
+    });
+  }
+  function courseAction(act, no) {
+    if (act === 'hide') {
+      if (!confirm('确定隐藏（删除）No.' + no + '？前台会立即不再显示，可随时「恢复显示」。')) return;
+      saveOverride(no, null, true).then(function (ok) { if (ok) { toast('已隐藏'); renderCourses(); } });
+    } else if (act === 'show') {
+      saveOverride(no, null, false).then(function (ok) { if (ok) { toast('已恢复显示'); renderCourses(); } });
+    } else if (act === 'reset') {
+      if (!confirm('清除对 No.' + no + ' 的所有修改与隐藏状态？')) return;
+      cloud.database.from('course_overrides').delete().eq('course_no', no).then(function (r) {
+        if (r.error) { toast('操作失败'); return; }
+        delete overrides[no]; toast('已恢复原始'); renderCourses();
+      });
+    } else if (act === 'edit') {
+      openEdit(no);
+    }
+  }
+  var editNo = null;
+  function openEdit(no) {
+    editNo = no;
+    var m = mergedCourse(courseByNo[no]);
+    $('editTitle').textContent = '编辑 No.' + no + '（' + m.title + '）';
+    var F = [
+      ['title', '课程名称', 'text'], ['subtitle', '副标题', 'text'], ['domain', '主题领域', 'text'],
+      ['durs', '培训时长（多个用逗号分隔）', 'text'], ['industries', '所属行业（多个用逗号分隔）', 'text'],
+      ['roles', '培训对象/角色（多个用逗号分隔）', 'text'], ['audience', '课程对象（原文）', 'text'], ['pitch', '一句话定位', 'text']
+    ];
+    $('editFields').innerHTML = F.map(function (f) {
+      var v = m[f[0]]; if (Array.isArray(v)) v = v.join('，');
+      return '<label class="f">' + f[1] + '<input data-k="' + f[0] + '" value="' + esc(v || '') + '"></label>';
+    }).join('');
+    $('editMsg').hidden = true;
+    $('editModal').hidden = false;
+  }
+  function saveEdit() {
+    var patch = {};
+    Array.prototype.forEach.call($('editFields').querySelectorAll('input[data-k]'), function (inp) {
+      var k = inp.getAttribute('data-k'), v = inp.value.trim();
+      if (['durs', 'industries', 'roles'].indexOf(k) >= 0) patch[k] = v.split(/[,，、|]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      else patch[k] = v;
+    });
+    var btn = $('editSave'); btn.disabled = true;
+    saveOverride(editNo, patch, null).then(function (ok) {
+      btn.disabled = false;
+      if (!ok) { $('editMsg').textContent = '保存失败'; $('editMsg').hidden = false; return; }
+      $('editModal').hidden = true; toast('已保存，前台已生效'); renderCourses();
+    });
+  }
+
+  /* ---------- 入口开关 / 额度 ---------- */
+  function renderFlags() {
+    $('flagList').innerHTML = flags.map(function (f) {
+      return '<label style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #eef2f7">' +
+        '<input type="checkbox" data-key="' + esc(f.key) + '"' + (f.visible ? ' checked' : '') + '>' +
+        '<span><b>' + esc(f.label || f.key) + '</b> <span class="muted">(' + esc(f.key) + ')</span></span></label>';
+    }).join('');
+    Array.prototype.forEach.call($('flagList').querySelectorAll('input[data-key]'), function (cb) {
+      cb.onchange = function () {
+        var key = cb.getAttribute('data-key');
+        cloud.database.from('feature_flags').update({ visible: cb.checked, updated_at: new Date().toISOString() }).eq('key', key).select().then(function (r) {
+          if (r.error || !r.data || !r.data.length) { cb.checked = !cb.checked; toast('保存失败'); return; }
+          flags.forEach(function (f) { if (f.key === key) f.visible = cb.checked; });
+          toast('已保存，前台刷新后生效');
+        });
+      };
+    });
+    var lim = (cfg.search_quota && cfg.search_quota.limit) || 10;
+    $('quotaLimit').value = lim;
+  }
+  function saveQuota() {
+    var v = parseInt($('quotaLimit').value, 10);
+    if (!v || v < 1 || v > 100) { toast('请输入 1–100 之间的整数'); return; }
+    cloud.database.from('app_config').upsert({ key: 'search_quota', value: { limit: v }, updated_at: new Date().toISOString() }).select().then(function (r) {
+      if (r.error || !r.data || !r.data.length) { toast('保存失败'); return; }
+      cfg.search_quota = { limit: v };
+      var m = $('quotaMsg'); m.textContent = '已保存：每位登录用户每天可检索 ' + v + ' 次'; m.hidden = false;
+    });
+  }
+
+  /* ---------- 目录核对 ---------- */
+  function renderAudit() {
+    var A = window.AUDIT_DATA;
+    if (!A) { $('auditBox').innerHTML = '<div class="panel"><p class="muted">未找到核对数据（audit_data.js）</p></div>'; return; }
+    var extra = A.extra || {};
+    var html = '<div class="cards">' +
+      '<div class="metric"><b>' + A.scanned + '</b><span>源目录「对外」Word 总数</span></div>' +
+      '<div class="metric"><b>' + A.total + '</b><span>已入库课程数</span></div>' +
+      '<div class="metric"><b>' + (A.unused || []).length + '</b><span>未入库（重复/旧版稿）</span></div>' +
+      '<div class="metric"><b>' + (A.missing || []).length + '</b><span>缺失（库内有、源目录无）</span></div>' +
+      '<div class="metric"><b>' + (A.dups || []).length + '</b><span>内容完全相同的重复组</span></div>' +
+      '<div class="metric"><b>' + (A.generated || '') + '</b><span>核对生成时间</span></div>' +
+    '</div>';
+    html += '<div class="panel"><h3>入库课程与源文件对照（' + A.courses.length + ' 门）</h3><div style="max-height:460px;overflow:auto"><table><thead><tr><th>No.</th><th>课程</th><th>时长</th><th>大纲行数</th><th>源文件</th></tr></thead><tbody>' +
+      A.courses.map(function (c) {
+        return '<tr><td>' + c.no + '</td><td><b>' + esc(c.title) + '</b><br><span class="muted">' + esc(c.subtitle || '') + '</span></td><td>' + esc(c.dur) + '</td><td>' + c.rows + '</td><td class="muted" style="word-break:break-all">' + esc(c.source) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    html += '<div class="panel"><h3>未入库文件（' + (A.unused || []).length + '，均为重复稿或已下线旧版）</h3><div style="max-height:300px;overflow:auto"><table><thead><tr><th>文件名</th><th>大小</th><th>修改时间</th></tr></thead><tbody>' +
+      (A.unused || []).map(function (u) { return '<tr><td style="word-break:break-all">' + esc(u.rel || u.name) + '</td><td>' + Math.round((u.size || 0) / 1024) + ' KB</td><td>' + fmtTime(new Date((u.mtime || 0) * 1000).toISOString()) + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
+    html += '<p class="muted">核对数据由本机 admin/sync.py 生成并随页面发布（更新后需重新发布）。</p>';
+    $('auditBox').innerHTML = html;
+  }
+
+  /* ---------- 个人介绍（二期，仅管理员） ---------- */
+  function renderProfile() {
+    var p = cfg.profile_intro || {};
+    $('pfName').value = p.name || ''; $('pfTitle').value = p.title || '';
+    $('pfPitch').value = p.pitch || ''; $('pfBio').value = p.bio || '';
+    $('pfSkills').value = p.skills || ''; $('pfRecord').value = p.record || '';
+    $('pfPublic').checked = !!p.public;
+    $('pfMsg').classList.add('hidden');
+  }
+  function saveProfile() {
+    var val = {
+      name: $('pfName').value.trim(), title: $('pfTitle').value.trim(),
+      pitch: $('pfPitch').value.trim(), bio: $('pfBio').value.trim(),
+      skills: $('pfSkills').value.trim(), record: $('pfRecord').value.trim(),
+      public: $('pfPublic').checked, updated_at: new Date().toISOString()
+    };
+    cloud.database.from('app_config').upsert({ key: 'profile_intro', value: val, updated_at: new Date().toISOString() }).select().then(function (r) {
+      if (r.error) { toast('保存失败：' + (r.error.message || '')); return; }
+      cfg.profile_intro = val; $('pfMsg').classList.remove('hidden'); toast('已保存');
+    });
+  }
+  function renderAll() { renderOverview(); renderLeads(); renderCourses(); renderFlags(); renderAudit(); renderProfile(); }
+
+  /* ---------- 事件 ---------- */
+  $('gateWechat').onclick = gateWechat;
+  $('gateSendCode').onclick = gateSendCode;
+  $('gateEmailLogin').onclick = gateEmailLogin;
+  $('gateClaim').onclick = gateClaim;
+  $('logoutBtn').onclick = logout;
+  Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var tab = b.getAttribute('data-tab');
+      Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) { x.classList.toggle('active', x === b); });
+      ['overview', 'leads', 'courses', 'flags', 'audit', 'profile'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
+    };
+  });
+  $('leadFilter').onchange = renderLeads;
+  $('leadReload').onclick = function () { loadData().then(function () { renderAll(); toast('已刷新'); }); };
+  $('courseSearch').oninput = renderCourses;
+  $('editCancel').onclick = function () { $('editModal').hidden = true; };
+  $('editSave').onclick = saveEdit;
+  $('quotaSave').onclick = saveQuota;
+  $('pfSave').onclick = saveProfile;
+
+  /* ---------- init ---------- */
+  if (!cloud) { showGateMsg('云服务组件未加载，请联网后刷新'); }
+  else {
+    handleCallback().then(boot).then(function () {
+      // 若是从公众号/中转返回后已登录且是管理员，boot 里已处理
+    });
+  }
+})();

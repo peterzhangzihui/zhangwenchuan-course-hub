@@ -1,0 +1,5 @@
+_qa/
+*.log
+*.tmp
+node_modules/
+app/img/wechat-qr.jpg

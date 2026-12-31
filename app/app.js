@@ -1,0 +1,958 @@
+/* 张闻川博士 · 课程大纲库 —— 前端交互（接云端：登录 / 额度 / 收藏 / 行为日志 / 需求登记） */
+(function () {
+  'use strict';
+  var DATA = window.COURSE_DATA;
+  if (!DATA) { document.body.innerHTML = '<p style="padding:40px">数据未加载，请刷新页面。</p>'; return; }
+
+  var CFG = window.APP_CLOUD || {};
+  var cloud = null, sdkReady = false;
+  if (window.WorkBuddyCloud && CFG.publishableKey) {
+    try {
+      cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+        endpoint: CFG.endpoint,
+        oauthRelayBaseUrl: CFG.oauthRelayBaseUrl,
+        publishableKey: CFG.publishableKey
+      });
+      sdkReady = true;
+    } catch (e) { console.warn('cloud init failed', e); }
+  }
+
+  var PAGE_SIZE = 10;
+  var ANON_LIMIT = 3;
+  var ANON_KEY = 'zbc_anon_v1';
+  var ANON_COOKIE = 'zbc_a1';
+  var baseCourses = DATA.courses.map(function (c) {
+    c._outline = (c.variants && c.variants[0] ? c.variants[0].outline.map(function (x) { return x[1]; }).join(' ') : '');
+    return c;
+  });
+  var courses = baseCourses.slice();
+  var idx = CourseSearch.buildIndex(courses);
+  var byId = {}, byNo = {};
+  function rebuildIndex() {
+    byId = {}; byNo = {};
+    courses.forEach(function (c) { byId[c.id] = c; byNo[c.no] = c; });
+    idx = CourseSearch.buildIndex(courses);
+  }
+  rebuildIndex();
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { q: '', domain: '', aud: '', ind: '', dur: '', view: 'card', favOnly: false, page: 1 };
+  var current = null;
+  var lastRes = null;
+  var lastMap = {};
+  var currentUser = null;
+  var isAdmin = false;
+  var favSet = {};
+  var quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
+  var flags = {};
+  var overrides = {};
+
+  var AUD_GROUPS = [
+    { k: '管理层', test: function (r) { return /高管|决策层|中高层|中层|管理者/.test(r); } },
+    { k: '全员 / 骨干', test: function (r) { return /全员|基层|业务骨干/.test(r); } },
+    { k: '职能条线', test: function (r) { return /销售|营销|财务|人力资源|考核|行政公文|采购|门店运营|市场战略|产品研发|技术开发|党务/.test(r); } },
+    { k: '创业者', test: function (r) { return /创业者|校长/.test(r); } },
+    { k: '政务 / 公共', test: function (r) { return /政务人员|工会干部/.test(r); } },
+    { k: '大学生', test: function (r) { return /在校大学生/.test(r); } }
+  ];
+  var RECOMMEND = [1, 2, 3, 4];
+  var VIEW_KEY = 'zbc_view_v1';
+  var LOCAL_QUOTA_KEY = 'zbc_quota_v1';
+
+  function readJSON(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+    });
+  }
+  function joinDurs(c) { return (c.durs || []).join(' / '); }
+  function fullTitle(c) { return c.title + (c.subtitle ? '——' + c.subtitle : ''); }
+  function durLine(c) {
+    var d = joinDurs(c), t = (c.time_text || '').replace(/\s+/g, '');
+    if (!t) return d;
+    if (t.indexOf(String((c.durs || [''])[0])) >= 0) return c.time_text;
+    return d + '（' + c.time_text + '）';
+  }
+
+  /* ================= 行为日志（批量上报） ================= */
+  function getSid() {
+    var s = '';
+    try { s = localStorage.getItem('zbc_sid') || ''; } catch (e) { }
+    if (!s) { s = 's' + Math.random().toString(36).slice(2, 10); try { localStorage.setItem('zbc_sid', s); } catch (e) { } }
+    return s;
+  }
+  var SID = getSid();
+  var evQueue = [], evTimer = null;
+  function logEvent(kind, payload) {
+    if (!sdkReady) return;
+    evQueue.push({ kind: kind, payload: payload || {}, path: (location.pathname + location.search).slice(0, 180) });
+    if (evQueue.length >= 20) flushEvents();
+    else if (!evTimer) evTimer = setTimeout(flushEvents, 3000);
+  }
+  function flushEvents() {
+    if (evTimer) { clearTimeout(evTimer); evTimer = null; }
+    if (!sdkReady || !evQueue.length) return;
+    var batch = evQueue.slice(0, 50); evQueue = evQueue.slice(50);
+    if (evQueue.length && !evTimer) evTimer = setTimeout(flushEvents, 1500);
+    try {
+      cloud.database.from('events').insert(batch).then(function (r) {
+        if (r && r.error) console.warn('event log failed', r.error.message);
+      }, function (e) { console.warn('event log failed', e); });
+    } catch (e) { }
+  }
+  window.addEventListener('pagehide', flushEvents);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushEvents(); });
+
+  /* ================= 登录 / 会话 ================= */
+  function userLabel(u) {
+    if (!u) return '';
+    return u.email || u.phone || u.name || '已登录用户';
+  }
+  function renderAuth() {
+    var box = $('authArea');
+    if (!sdkReady) { box.innerHTML = '<span class="auth-tip">离线模式</span>'; return; }
+    if (currentUser) {
+      var name = userLabel(currentUser);
+      box.innerHTML = '<button class="user-chip" id="accountBtn" type="button" title="个人中心">' + esc(name.length > 14 ? name.slice(0, 12) + '…' : name) + ' ▾</button>';
+      var ab = $('accountBtn');
+      if (ab) ab.onclick = openAccount;
+    } else {
+      box.innerHTML = '<button class="btn-outline small" id="loginBtn" type="button">登录 / 收藏</button>';
+      var b = $('loginBtn');
+      if (b) b.onclick = function () { openLogin(''); };
+    }
+  }
+  function openLogin(hint) {
+    if (!sdkReady) { toast('当前为离线页面，联网后可登录'); return; }
+    $('loginHint').textContent = hint || '登录后每天可检索 10 次，并收藏课程。只用于记录额度与收藏，不收费、不发消息。';
+    $('loginMsg').hidden = true;
+    $('paneEmail').hidden = true; $('paneWechat').hidden = false;
+    $('emailToggle').textContent = '使用邮箱验证码登录';
+    $('loginModal').hidden = false;
+    logEvent('click', { target: 'open_login' });
+  }
+  function closeLogin() { $('loginModal').hidden = true; }
+  function showLoginMsg(msg, ok) {
+    var m = $('loginMsg'); m.textContent = msg; m.hidden = false; m.className = 'login-msg' + (ok ? ' ok' : '');
+  }
+  function loginWechat() {
+    if (!cloud) return;
+    var back = new URL(location.href);
+    back.pathname = '/';
+    ['code', 'state', 'provider', 'error'].forEach(function (k) { back.searchParams.delete(k); });
+    cloud.auth.signInWithOAuth({ provider: 'wechat', redirectTo: back.toString() }).then(function (r) {
+      if (r.error) { showLoginMsg('微信登录失败：' + (r.error.message || '未知错误') + '（可改用邮箱验证码登录）'); return; }
+      if (r.data && r.data.url) { location.assign(r.data.url); return; }
+      closeLogin(); afterLoginRefresh();
+    }, function (e) { showLoginMsg('微信登录失败，请稍后重试'); });
+  }
+  var pendingOtp = null;
+  function sendEmailCode() {
+    var email = ($('loginEmail').value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showLoginMsg('请输入正确的邮箱地址'); return; }
+    var btn = $('sendCodeBtn'); btn.disabled = true;
+    cloud.auth.sendOtp({ email: email }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { showLoginMsg('发送失败：' + (r.error.message || '')); return; }
+      pendingOtp = { email: email, verificationId: r.data.verificationId, isExistingUser: r.data.isExistingUser };
+      showLoginMsg('验证码已发送到邮箱，10 分钟内有效', true);
+      var n = 60; btn.disabled = true;
+      var t = setInterval(function () { n--; btn.textContent = n + 's 后重发'; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '获取验证码'; } }, 1000);
+    }, function () { btn.disabled = false; showLoginMsg('发送失败，请检查网络'); });
+  }
+  function submitEmailLogin() {
+    var email = ($('loginEmail').value || '').trim();
+    var code = ($('loginCode').value || '').trim();
+    if (!pendingOtp || pendingOtp.email !== email) { showLoginMsg('请先获取该邮箱的验证码'); return; }
+    if (!code) { showLoginMsg('请输入验证码'); return; }
+    var btn = $('emailLoginBtn'); btn.disabled = true;
+    cloud.auth.verifyOtp({ email: pendingOtp.email, verificationId: pendingOtp.verificationId, isExistingUser: pendingOtp.isExistingUser, token: code }).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { showLoginMsg('验证失败：' + (r.error.message || '验证码错误或已过期')); return; }
+      pendingOtp = null;
+      closeLogin();
+      afterLoginRefresh(true);
+    }, function () { btn.disabled = false; showLoginMsg('登录失败，请稍后重试'); });
+  }
+  function doLogout() {
+    if (!cloud) return;
+    cloud.auth.signOut().then(function () {
+      currentUser = null; isAdmin = false; favSet = {}; lastRes = null;
+      quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
+      $('accountModal').hidden = true;
+      renderAuth(); renderFavCount(); renderQuota(); render();
+      toast('已退出登录');
+    });
+  }
+  function afterLoginRefresh(fromLogin) {
+    restoreSession().then(function () {
+      if (currentUser) { logEvent('click', { target: 'login_success' }); }
+      return refreshUserState();
+    }).then(function () {
+      renderAuth(); renderFavCount(); renderQuota(); render();
+      if (!$('accountModal').hidden) renderAccount();
+      if (fromLogin && currentUser) toast('登录成功');
+    });
+  }
+  function restoreSession() {
+    if (!sdkReady) return Promise.resolve();
+    return cloud.auth.getSession().then(function (r) {
+      if (r.error || !r.data) { currentUser = null; return; }
+      currentUser = r.data.user || null;
+    }, function () { currentUser = null; });
+  }
+  function refreshUserState() {
+    if (!sdkReady || !currentUser) return Promise.resolve();
+    var jobs = [];
+    jobs.push(cloud.database.rpc('get_quota').then(function (r) {
+      if (!r.error && r.data) { quota = r.data; quota.logged_in = true; }
+    }, function () { }));
+    jobs.push(cloud.database.rpc('is_admin').then(function (r) {
+      isAdmin = !r.error && r.data === true;
+    }, function () { }));
+    jobs.push(cloud.database.from('favorites').select('course_no').then(function (r) {
+      favSet = {};
+      if (!r.error && r.data) r.data.forEach(function (row) { favSet[row.course_no] = true; });
+    }, function () { }));
+    return Promise.all(jobs);
+  }
+
+  /* ================= 远程配置（课程覆盖 + 功能开关） ================= */
+  function loadRemoteConfig() {
+    if (!sdkReady) return Promise.resolve();
+    var p1 = cloud.database.from('feature_flags').select('key,visible,label').then(function (r) {
+      if (!r.error && r.data) r.data.forEach(function (row) { flags[row.key] = row.visible; });
+    }, function () { });
+    var p2 = cloud.database.from('course_overrides').select('course_no,hidden,patch').then(function (r) {
+      if (!r.error && r.data) r.data.forEach(function (row) { overrides[row.course_no] = row; });
+      applyOverrides();
+    }, function () { });
+    return Promise.all([p1, p2]);
+  }
+  function applyOverrides() {
+    var nos = Object.keys(overrides);
+    if (!nos.length) return;
+    courses = baseCourses.filter(function (c) {
+      var o = overrides[c.no];
+      return !(o && o.hidden);
+    }).map(function (c) {
+      var o = overrides[c.no];
+      if (o && o.patch) {
+        var keys = Object.keys(o.patch);
+        var copy = {};
+        // 重新应用覆盖到基础数据（避免多次调用累加）
+        for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) copy[k] = c[k];
+        keys.forEach(function (k) { copy[k] = o.patch[k]; });
+        if (typeof copy.industries === 'string') copy.industries = copy.industries.split(/[,，、|/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (typeof copy.roles === 'string') copy.roles = copy.roles.split(/[,，、|/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (typeof copy.keywords === 'string') copy.keywords = copy.keywords.split(/[,，、|/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (typeof copy.durs === 'string') copy.durs = copy.durs.split(/[,，、|/]/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!Array.isArray(copy.industries)) copy.industries = [];
+        if (!Array.isArray(copy.roles)) copy.roles = [];
+        if (!Array.isArray(copy.durs)) copy.durs = [];
+        return copy;
+      }
+      return c;
+    });
+    rebuildIndex();
+  }
+  function applyFlags() {
+    var svcOn = flags.services !== false;
+    $('services').style.display = svcOn ? '' : 'none';
+    $('navServices').style.display = svcOn ? '' : 'none';
+    var demandOn = flags.demand_form !== false;
+    ['demandBtn', 'floatDemand', 'footerDemandBtn'].forEach(function (id) { var el = $(id); if (el) el.style.display = demandOn ? '' : 'none'; });
+    if ($('demandBand')) $('demandBand').style.display = demandOn ? '' : 'none';
+    if (flags.favorites === false) { $('favBtn').style.display = 'none'; $('favDetailBtn').style.display = 'none'; }
+    if (flags.quota_panel === false) { $('quotaBar').style.display = 'none'; $('quotaTip').style.display = 'none'; }
+    if (flags.lead_cta === false) { $('askBtn').style.display = 'none'; }
+  }
+
+  /* ================= 检索额度（未登录可体验 3 次；登录后 10 次/天） ================= */
+  function cookieGet(k) {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function todayKey() {
+    var t = new Date(); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+  }
+  function anonUsed() {
+    var d = todayKey(), s = readJSON(ANON_KEY, null);
+    var u1 = (s && s.date === d) ? (s.used || 0) : 0;
+    var u2 = 0, c = cookieGet(ANON_COOKIE); if (c && c.slice(0, 10) === d) u2 = parseInt(c.slice(11), 10) || 0;
+    return Math.max(u1, u2);
+  }
+  function anonLeft() { return Math.max(0, ANON_LIMIT - anonUsed()); }
+  function anonConsume() {
+    var d = todayKey(), u = anonUsed();
+    if (u >= ANON_LIMIT) return false;
+    u += 1;
+    writeJSON(ANON_KEY, { date: d, used: u });
+    try { document.cookie = ANON_COOKIE + '=' + encodeURIComponent(d + ':' + u) + '; path=/; max-age=86400; SameSite=Lax'; } catch (e) { }
+    return true;
+  }
+  function localQuotaLeft() {
+    var t = new Date(); var d = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+    var s = readJSON(LOCAL_QUOTA_KEY, null);
+    if (!s || s.date !== d) s = { date: d, used: 0 };
+    return Math.max(0, quota.limit - s.used);
+  }
+  function consumeLocalQuota() {
+    var t = new Date(); var d = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2);
+    var s = readJSON(LOCAL_QUOTA_KEY, null);
+    if (!s || s.date !== d) s = { date: d, used: 0 };
+    if (s.used >= quota.limit) return false;
+    s.used += 1; writeJSON(LOCAL_QUOTA_KEY, s); return true;
+  }
+  function renderQuota() {
+    var b = $('quotaBar'); if (!b) return;
+    if (!sdkReady) {
+      var left = localQuotaLeft();
+      b.className = 'quota' + (left <= 0 ? ' out' : (left <= 3 ? ' low' : ''));
+      b.innerHTML = left > 0 ? '离线模式 · 今日剩余 <b>' + left + '</b> / ' + quota.limit + ' 次' : '离线模式 · 今日次数已用完';
+      return;
+    }
+    if (!currentUser) {
+      var left = anonLeft();
+      b.className = 'quota' + (left <= 0 ? ' out' : (left <= 1 ? ' low' : ''));
+      b.innerHTML = left > 0
+        ? '今日可体验 <b>' + left + '</b> / ' + ANON_LIMIT + ' 次 · 登录后每天 ' + quota.limit + ' 次'
+        : '今日体验次数已用完 · <b>登录后每天 ' + quota.limit + ' 次</b>';
+      return;
+    }
+    var rem = Math.max(0, quota.remaining);
+    if (rem <= 0) {
+      b.className = 'quota out';
+      b.innerHTML = '今日检索余额 <b>0</b> / ' + quota.limit + ' 次 · 明天 0 点恢复';
+    } else {
+      b.className = 'quota' + (rem <= 3 ? ' low' : '');
+      b.innerHTML = '今日检索余额 <b>' + rem + '</b> / ' + quota.limit + ' 次';
+    }
+  }
+  function openQuotaBlocked() {
+    $('quotaModal').hidden = false;
+    logEvent('click', { target: 'quota_blocked' });
+  }
+  function closeQuotaBlocked() { $('quotaModal').hidden = true; }
+  function updateQuota(d) {
+    if (!d) return;
+    if (d.limit != null) quota.limit = d.limit;
+    if (d.used != null) quota.used = d.used;
+    if (d.remaining != null) quota.remaining = d.remaining;
+    renderQuota();
+  }
+
+  /* ================= 个人中心 ================= */
+  function openAccount() {
+    renderAccount();
+    $('accountModal').hidden = false;
+    logEvent('click', { target: 'open_account' });
+  }
+  function closeAccount() { $('accountModal').hidden = true; }
+  function renderAccount() {
+    if (!currentUser) return;
+    var name = userLabel(currentUser);
+    $('acName').textContent = name;
+    $('acSub').textContent = isAdmin ? '管理员账号' : '已登录 · 微信 / 邮箱账号';
+    $('acAvatar').textContent = (name.replace(/[\s@].*$/, '') || '我').slice(0, 1).toUpperCase();
+    $('acQuota').textContent = '剩余 ' + Math.max(0, quota.remaining) + ' / ' + quota.limit + ' 次';
+    var nos = Object.keys(favSet).map(function (k) { return parseInt(k, 10); }).filter(function (n) { return !!byNo[n]; });
+    $('acFavN').textContent = nos.length + ' 门';
+    $('acAdminBtn').hidden = !isAdmin;
+    $('acAdminBtn').onclick = function () { location.href = 'admin.html' + location.search; };
+    if (!nos.length) {
+      $('acFavs').innerHTML = '<div class="ac-empty">还没有收藏课程。在课程详情里点「收藏」即可保存。</div>';
+      return;
+    }
+    $('acFavs').innerHTML = nos.map(function (n) {
+      var c = byNo[n];
+      return '<button type="button" class="ac-fav" data-no="' + n + '"><span>No.' + n + ' ' + esc(c.title) + '</span><i>' + esc(joinDurs(c)) + ' ›</i></button>';
+    }).join('');
+    Array.prototype.forEach.call($('acFavs').querySelectorAll('.ac-fav'), function (b) {
+      b.onclick = function () { closeAccount(); openCourse(parseInt(b.getAttribute('data-no'), 10)); };
+    });
+  }
+
+  /* ================= 收藏 ================= */
+  function isFav(no) { return !!favSet[no]; }
+  function renderFavCount() {
+    var n = Object.keys(favSet).length;
+    $('favCount').textContent = n;
+  }
+  function toggleFav(no) {
+    if (!sdkReady) { toast('离线模式暂不支持收藏'); return false; }
+    if (!currentUser) { openLogin('登录后可收藏课程，换设备也不丢'); return false; }
+    var was = isFav(no);
+    if (was) {
+      delete favSet[no];
+      cloud.database.from('favorites').delete().eq('course_no', no).then(function (r) {
+        if (r.error) { favSet[no] = true; renderFavCount(); toast('取消收藏失败，请重试'); }
+      });
+    } else {
+      favSet[no] = true;
+      cloud.database.from('favorites').insert({ course_no: no }).then(function (r) {
+        if (r.error) { delete favSet[no]; renderFavCount(); toast('收藏失败：' + (r.error.message || '')); }
+      });
+    }
+    logEvent('click', { target: was ? 'unfav' : 'fav', no: no });
+    renderFavCount(); if (current) renderFavDetail(); render();
+    if (!$('accountModal').hidden) renderAccount();
+    return !was;
+  }
+
+  /* ================= 筛选 chips ================= */
+  function chipRow(el, items, active, onPick) {
+    el.innerHTML = '';
+    ['全部'].concat(items).forEach(function (v) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + ((v === '全部' && !active) || active === v ? ' active' : '');
+      b.textContent = v;
+      b.onclick = function () { onPick(v === '全部' ? '' : v); };
+      el.appendChild(b);
+    });
+  }
+  function renderChips() {
+    var domains = [], inds = [], durs = [];
+    courses.forEach(function (c) {
+      if (c.domain && domains.indexOf(c.domain) < 0) domains.push(c.domain);
+      (c.industries || []).forEach(function (x) { if (x && inds.indexOf(x) < 0) inds.push(x); });
+      (c.durs || []).forEach(function (x) { if (x && durs.indexOf(x) < 0) durs.push(x); });
+    });
+    var durOrder = ['0.5天', '1天', '1.5H', '2天', '3天', '4天'];
+    durs.sort(function (a, b) { var ia = durOrder.indexOf(a), ib = durOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    inds.sort(function (a, b) { return a === '通用' ? 1 : (b === '通用' ? -1 : 0); });
+    chipRow($('domainChips'), domains, state.domain, function (v) { state.domain = v; state.page = 1; renderChips(); render(); });
+    chipRow($('audChips'), AUD_GROUPS.map(function (g) { return g.k; }), state.aud, function (v) { state.aud = v; state.page = 1; renderChips(); render(); });
+    chipRow($('indChips'), inds, state.ind, function (v) { state.ind = v; state.page = 1; renderChips(); render(); });
+    chipRow($('durChips'), durs, state.dur, function (v) { state.dur = v; state.page = 1; renderChips(); render(); });
+  }
+  function filterCourse(c) {
+    if (state.domain && c.domain !== state.domain) return false;
+    if (state.aud) {
+      var g = AUD_GROUPS.filter(function (x) { return x.k === state.aud; })[0];
+      if (g && !g.test((c.roles || []).join('|'))) return false;
+    }
+    if (state.ind && (c.industries || []).indexOf(state.ind) < 0) return false;
+    if (state.dur && (c.durs || []).indexOf(state.dur) < 0) return false;
+    if (state.favOnly && !isFav(c.no)) return false;
+    return true;
+  }
+
+  /* ================= 搜索 ================= */
+  function runSearch(raw) {
+    var q = String(raw == null ? '' : raw).trim();
+    if (!q) { state.q = ''; lastRes = null; state.page = 1; render(); return; }
+    if (q === state.q && lastRes) { render(); return; }
+    if (!sdkReady) {
+      if (!consumeLocalQuota()) { renderQuota(); openQuotaBlocked(); return; }
+      doSearch(q); return;
+    }
+    if (!currentUser) {
+      // 未登录：浏览完全开放，语义检索先给 3 次体验；用完再引导登录（登录后每天 10 次）
+      if (anonConsume()) {
+        logEvent('search_anon', { q: q.slice(0, 60) });
+        renderQuota();
+        doSearch(q);
+        if (anonLeft() === 0) toast('今日 ' + ANON_LIMIT + ' 次体验已用完，登录后每天可检索 ' + quota.limit + ' 次');
+        return;
+      }
+      renderQuota();
+      openLogin('今日 ' + ANON_LIMIT + ' 次体验已用完。登录后每天可检索 ' + quota.limit + ' 次，并收藏课程。');
+      return;
+    }
+    cloud.database.rpc('consume_search', { p_query: q }).then(function (r) {
+      if (r.error) { toast('检索服务暂不可用：' + (r.error.message || '请稍后重试')); return; }
+      var d = r.data || {};
+      if (!d.allowed) {
+        updateQuota(d);
+        if (d.error === 'login_required') { currentUser = null; renderAuth(); openLogin('请先登录'); return; }
+        openQuotaBlocked(); return;
+      }
+      updateQuota(d);
+      doSearch(q);
+    }, function () { toast('网络异常，请稍后重试'); });
+  }
+  function doSearch(q) {
+    state.q = q; state.page = 1;
+    $('q').value = q;
+    var res = CourseSearch.search(q, idx, { limit: 12 });
+    lastMap = {};
+    lastRes = { q: q, list: res.map(function (r) { lastMap[r.c.no] = r; return byId[r.c.id]; }).filter(Boolean) };
+    render();
+  }
+
+  /* ================= 渲染列表 + 分页 ================= */
+  function currentList() {
+    var raw = (state.q && lastRes) ? lastRes.list.slice() : courses.slice();
+    return raw.filter(filterCourse);
+  }
+  function render() {
+    var q = state.q.trim();
+    var list = currentList();
+    var hasFilter = !!(state.domain || state.aud || state.ind || state.dur);
+    var title = $('resultsTitle'), sub = $('resultsSub');
+    if (q) {
+      title.innerHTML = '为「' + esc(q) + '」找到 <b>' + list.length + '</b> 门相关课程';
+      sub.textContent = list.length ? '按匹配度排序' + (hasFilter ? ' · 已按所选条件筛选' : '') : '';
+    } else if (state.favOnly) {
+      title.innerHTML = '我的收藏：<b>' + list.length + '</b> 门';
+      sub.textContent = currentUser ? '已与账号同步，换设备登录也能看到' : '登录后收藏可跨设备同步';
+    } else if (hasFilter) {
+      title.innerHTML = '筛选结果：<b>' + list.length + '</b> 门';
+      sub.textContent = '主题领域 / 培训对象 / 所属行业 / 培训时长筛选';
+    } else {
+      title.innerHTML = '全部课程：<b>' + list.length + '</b> 门';
+      sub.textContent = '共 ' + DATA.meta.total + ' 门对外课程 · 更新于 ' + DATA.meta.generated;
+    }
+
+    var total = list.length;
+    var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (state.page > pages) state.page = pages;
+    if (state.page < 1) state.page = 1;
+    var start = (state.page - 1) * PAGE_SIZE;
+    var pageList = list.slice(start, start + PAGE_SIZE);
+
+    var box = $('cards'), tbody = $('tbody');
+    box.innerHTML = ''; tbody.innerHTML = '';
+    $('empty').hidden = total > 0;
+    $('cards').hidden = (state.view !== 'card');
+    $('tableWrap').hidden = (state.view !== 'table');
+    $('pager').hidden = total <= PAGE_SIZE;
+
+    if (!total) {
+      if (q && !hasFilter && !state.favOnly) {
+        RECOMMEND.forEach(function (no) { if (byNo[no]) box.appendChild(cardEl(byNo[no], null)); });
+        RECOMMEND.forEach(function (no) { if (byNo[no]) tbody.appendChild(rowEl(byNo[no])); });
+      }
+      return;
+    }
+    pageList.forEach(function (c) {
+      if (state.view === 'card') box.appendChild(cardEl(c, lastMap[c.no] || null));
+      else tbody.appendChild(rowEl(c));
+    });
+    renderPager(pages, total);
+  }
+  function renderPager(pages, total) {
+    var p = $('pager');
+    if (total <= PAGE_SIZE) { p.innerHTML = ''; return; }
+    var html = '<div class="pager-info">共 ' + total + ' 门 · 第 ' + state.page + ' / ' + pages + ' 页 · 每页 ' + PAGE_SIZE + ' 门</div><div class="pager-btns">';
+    html += '<button type="button" class="pg-btn" data-p="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>上一页</button>';
+    var nums = [];
+    if (pages <= 7) { for (var i = 1; i <= pages; i++) nums.push(i); }
+    else {
+      nums.push(1);
+      var s = Math.max(2, state.page - 1), e = Math.min(pages - 1, state.page + 1);
+      if (s > 2) nums.push('…');
+      for (var j = s; j <= e; j++) nums.push(j);
+      if (e < pages - 1) nums.push('…');
+      nums.push(pages);
+    }
+    nums.forEach(function (n) {
+      if (n === '…') { html += '<span class="pg-gap">…</span>'; return; }
+      html += '<button type="button" class="pg-btn pg-num' + (n === state.page ? ' active' : '') + '" data-p="' + n + '">' + n + '</button>';
+    });
+    html += '<button type="button" class="pg-btn" data-p="' + (state.page + 1) + '"' + (state.page >= pages ? ' disabled' : '') + '>下一页</button></div>';
+    p.innerHTML = html;
+    Array.prototype.forEach.call(p.querySelectorAll('button[data-p]'), function (b) {
+      b.onclick = function () {
+        var np = parseInt(b.getAttribute('data-p'), 10);
+        if (!np || np < 1 || np > pages || np === state.page) return;
+        state.page = np; render();
+        var hd = $('siteHeader') ? $('siteHeader').offsetHeight : 120;
+        var top = $('results').getBoundingClientRect().top + window.pageYOffset - hd - 14;
+        window.scrollTo({ top: top, behavior: 'smooth' });
+      };
+    });
+  }
+
+  function matchText(res) {
+    if (!res) return '';
+    var ms = (res.notes || []).slice();
+    if (!ms.length) {
+      if (res.hitCore && res.hitCore.length) ms.push('主题 / 关键词相关');
+      if (res.hitMeta && res.hitMeta.length) ms.push('培训对象 / 目标相关');
+      if (res.hitBody && res.hitBody.length) ms.push('课程大纲涉及');
+      if (!ms.length) ms.push('相关课程');
+    }
+    return ms.join(' · ');
+  }
+  function cardEl(c, res) {
+    var el = document.createElement('article');
+    el.className = 'card'; el.tabIndex = 0;
+    var kw = (c.keywords || []).slice(0, 5).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join('');
+    var matchHtml = res ? '<div class="match"><span><b>匹配</b>　' + esc(matchText(res)) + '</span></div>' : '';
+    el.innerHTML =
+      '<div class="card-top">' +
+        '<span class="badge dur">' + esc(joinDurs(c)) + '</span>' +
+        (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '') +
+        '<span class="badge dom">' + esc(c.domain) + '</span>' +
+        '<span class="badge no">No.' + c.no + '</span>' +
+      '</div>' +
+      '<h3>' + esc(c.title) + (isFav(c.no) ? ' <span class="fav-mark" title="已收藏">★</span>' : '') + '</h3>' +
+      (c.subtitle ? '<div class="card-sub">' + esc(c.subtitle) + '</div>' : '') +
+      '<p class="pitch">' + esc(c.pitch) + '</p>' + matchHtml +
+      '<div class="kw">' + kw + '</div>' +
+      '<div class="card-foot"><span class="fo">' + esc((c.industries || []).slice(0, 2).join(' · ')) + ' ｜ ' + esc((c.roles || []).slice(0, 3).join(' · ')) + '</span><span class="go">查看课程大纲 →</span></div>';
+    el.onclick = function () { openCourse(c.no); };
+    el.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCourse(c.no); } };
+    return el;
+  }
+  function rowEl(c) {
+    var tr = document.createElement('tr');
+    tr.tabIndex = 0;
+    tr.innerHTML =
+      '<td class="c-no">' + c.no + '</td>' +
+      '<td class="c-name"><span class="t-title">' + esc(c.title) + (isFav(c.no) ? ' <span class="fav-mark">★</span>' : '') + '</span>' +
+        (c.subtitle ? '<span class="t-sub">' + esc(c.subtitle) + '</span>' : '') + '</td>' +
+      '<td class="c-dur"><span class="badge dur">' + esc(joinDurs(c)) + '</span></td>' +
+      '<td class="c-dom">' + esc(c.domain) + '</td>' +
+      '<td class="c-ind">' + esc((c.industries || []).slice(0, 2).join(' · ')) + '</td>' +
+      '<td class="c-aud">' + esc((c.roles || []).slice(0, 3).join(' · ')) + '</td>' +
+      '<td class="c-tag">' + (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '<span class="t-none">—</span>') + '</td>';
+    tr.onclick = function () { openCourse(c.no); };
+    tr.onkeydown = function (e) { if (e.key === 'Enter') openCourse(c.no); };
+    return tr;
+  }
+
+  /* ================= 详情抽屉 ================= */
+  function openCourse(no) {
+    var c = byNo[no];
+    if (!c) return;
+    current = c;
+    $('dTags').innerHTML =
+      '<span class="badge dur">' + esc(joinDurs(c)) + '</span>' +
+      (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '') +
+      '<span class="badge dom">' + esc(c.domain) + '</span>' +
+      '<span class="badge no" style="margin-left:0">No.' + c.no + '</span>';
+    $('dTitle').textContent = fullTitle(c);
+    renderFavDetail(); renderDetail();
+    $('drawer').classList.add('open');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    $('overlay').hidden = false;
+    requestAnimationFrame(function () { $('overlay').classList.add('show'); });
+    document.body.style.overflow = 'hidden';
+    if (history.replaceState) history.replaceState(null, '', '#c' + c.no);
+    $('drawerBody').scrollTop = 0;
+    logEvent('course_view', { no: c.no, title: c.title });
+  }
+  function renderFavDetail() {
+    var b = $('favDetailBtn'); if (!b || !current) return;
+    var f = isFav(current.no);
+    b.textContent = f ? '★ 已收藏' : '☆ 收藏';
+    b.classList.toggle('fav-on', f);
+  }
+  function renderDetail() {
+    var c = current, html = '';
+    html += '<div class="d-pitch">' + esc(c.pitch) + '</div>';
+    html += '<div class="d-sec"><h4>课程快览</h4><dl class="kv">';
+    html += '<dt>授课时长</dt><dd>' + esc(durLine(c)) + '</dd>';
+    html += '<dt>课程对象</dt><dd>' + esc(c.audience) + '</dd>';
+    if (c.method) html += '<dt>授课方式</dt><dd>' + esc(c.method) + '</dd>';
+    html += '<dt>主题领域</dt><dd>' + esc(c.domain) + '</dd>';
+    html += '<dt>适用行业</dt><dd><span class="dots">' + (c.industries || []).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</span></dd>';
+    html += '<dt>适合角色</dt><dd><span class="dots">' + (c.roles || []).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</span></dd>';
+    html += '<dt>关键词</dt><dd><span class="dots">' + (c.keywords || []).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</span></dd>';
+    html += '</dl></div>';
+    if (c.benefits && c.benefits.length) {
+      html += '<div class="d-sec"><h4>培训目标与收益</h4><ul class="goals">' + c.benefits.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+    }
+    if (c.background && c.background.length) {
+      html += '<div class="d-sec"><h4>课程背景</h4><div class="d-bg">' + c.background.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div></div>';
+    }
+    if (c.variants && c.variants.length) {
+      var v = c.variants[0];
+      html += '<div class="d-sec"><h4>完整课程大纲</h4><div class="outline">' + v.outline.map(function (row) {
+        var lv = Math.min(row[0], 4);
+        var mark = lv === 1 ? '▍' : '';
+        return '<div class="ol-row ol-lv' + lv + '"><span class="lv-mark">' + mark + '</span><span>' + esc(row[1]) + '</span></div>';
+      }).join('') + '</div></div>';
+    }
+    $('drawerBody').innerHTML = html;
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('open');
+    $('drawer').setAttribute('aria-hidden', 'true');
+    $('overlay').classList.remove('show');
+    setTimeout(function () { if (!$('drawer').classList.contains('open')) $('overlay').hidden = true; }, 220);
+    document.body.style.overflow = '';
+    if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+    current = null;
+  }
+
+  /* ================= 联系弹窗 ================= */
+  function openContact(svc) {
+    var C = (DATA.meta.contact || {});
+    var rows = [];
+    if (C.phone) rows.push('<div class="cline"><span class="ck">手机 / 微信</span><span>' + esc(C.phone) + '</span></div>');
+    if (C.email) rows.push('<div class="cline"><span class="ck">邮箱</span><span>' + esc(C.email) + '</span></div>');
+    $('contactBox').innerHTML = rows.join('');
+    if (svc) {
+      $('contactKicker').textContent = '合作咨询';
+      $('contactTitle').textContent = '「' + svc + '」咨询';
+      $('contactDesc').textContent = '说说你的行业、对象和时间，我来出方案。';
+    } else {
+      $('contactKicker').textContent = '获取完整课纲';
+      $('contactTitle').textContent = (current ? '《' + current.title + '》' : '') + '完整版课纲';
+      $('contactDesc').textContent = '含逐页内容、案例、工具模板与报价。';
+    }
+    $('contactModal').hidden = false;
+    logEvent('click', { target: svc ? 'contact_svc' : 'contact_course', course_no: current ? current.no : null });
+  }
+  function closeContact() { $('contactModal').hidden = true; }
+
+  /* ================= 需求登记 ================= */
+  var demandState = { role: '', need: '', courseNo: null };
+  function pickChip(boxId, val) {
+    Array.prototype.forEach.call($(boxId).querySelectorAll('.opt-chip'), function (c) {
+      c.classList.toggle('active', c.getAttribute('data-v') === val);
+    });
+  }
+  function openDemand(opts) {
+    opts = opts || {};
+    demandState.role = opts.role || '';
+    demandState.need = opts.need || (current ? '获取完整课纲' : '');
+    demandState.courseNo = opts.courseNo || null;
+    if (opts.need && opts.need.indexOf('获取完整课纲') === 0) demandState.need = '获取完整课纲';
+    pickChip('roleChips', demandState.role);
+    pickChip('needChips', demandState.need);
+    $('demandMsg').hidden = true;
+    $('demandOk').hidden = true;
+    $('demandForm').hidden = false;
+    if (opts.courseNo) {
+      $('demandKicker').textContent = '获取完整课纲';
+      $('demandTitle').textContent = '《' + (byNo[opts.courseNo] ? byNo[opts.courseNo].title : '课程') + '》—— 留下需求';
+    } else if (opts.svc) {
+      $('demandKicker').textContent = '合作咨询';
+      $('demandTitle').textContent = '「' + opts.svc + '」—— 留下需求';
+    } else {
+      $('demandKicker').textContent = '提需求';
+      $('demandTitle').textContent = '留下需求，我来联系你';
+    }
+    $('demandModal').hidden = false;
+    logEvent('click', { target: 'open_demand', course_no: opts.courseNo || null });
+  }
+  function closeDemand() { $('demandModal').hidden = true; }
+  function submitDemand(e) {
+    if (e) e.preventDefault();
+    var contact = ($('dmContact').value || '').trim();
+    if (contact.length < 2) { showDemandMsg('请留下联系方式（微信号 / 手机号 / 邮箱）'); return; }
+    if (!demandState.role) { showDemandMsg('请选择你的身份（销售 / 中介机构 / 其他）'); return; }
+    if (!demandState.need) { showDemandMsg('请选择想咨询的内容'); return; }
+    var payload = {
+      p_name: ($('dmName').value || '').trim(),
+      p_contact: contact,
+      p_org: ($('dmOrg').value || '').trim(),
+      p_role_type: demandState.role,
+      p_need_type: demandState.need,
+      p_course_no: demandState.courseNo || null,
+      p_message: ($('dmMessage').value || '').trim(),
+      p_source: (location.pathname + location.search + location.hash).slice(0, 80)
+    };
+    if (!sdkReady) { showDemandMsg('当前离线，联网后才能提交；请直接加微信 17773100423'); return; }
+    var btn = $('demandSubmit'); btn.disabled = true;
+    cloud.database.rpc('submit_lead', payload).then(function (r) {
+      btn.disabled = false;
+      if (r.error) { showDemandMsg('提交失败：' + (r.error.message || '请稍后重试')); return; }
+      if (r.data && r.data.ok === false) { showDemandMsg('提交失败：' + (r.data.error || '')); return; }
+      $('demandForm').hidden = true;
+      $('demandOk').hidden = false;
+      logEvent('lead_submit', { role: demandState.role, need: demandState.need });
+      $('demandForm').reset();
+    }, function () { btn.disabled = false; showDemandMsg('网络异常，请稍后重试'); });
+  }
+  function showDemandMsg(msg) {
+    var el = $('demandMsg'); el.textContent = msg; el.hidden = false;
+  }
+
+  /* ================= 通用 ================= */
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, 2200);
+  }
+  function copyCurrentLink(suffix) {
+    var url = location.href.split('#')[0] + (suffix || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { toast('链接已复制'); }, function () { fallbackCopy(url); });
+    } else fallbackCopy(url);
+  }
+  function fallbackCopy(url) {
+    var ta = document.createElement('textarea');
+    ta.value = url; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('链接已复制'); } catch (e) { toast('复制失败，请手动复制地址栏链接'); }
+    document.body.removeChild(ta);
+  }
+  function goHome() {
+    state.q = ''; state.domain = ''; state.aud = ''; state.ind = ''; state.dur = ''; state.favOnly = false; state.page = 1;
+    lastRes = null; lastMap = {};
+    $('q').value = '';
+    $('favBtn').classList.remove('active');
+    renderChips(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ================= 事件绑定 ================= */
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runSearch(e.target.value); } });
+  $('searchBtn').onclick = function () { logEvent('click', { target: 'search_btn' }); runSearch($('q').value); };
+  Array.prototype.forEach.call(document.querySelectorAll('#examples button'), function (b) {
+    b.onclick = function () { runSearch(b.getAttribute('data-q')); };
+  });
+  $('homeBtn').onclick = goHome;
+  $('brandLink').onclick = function (e) { e.preventDefault(); goHome(); };
+  $('resetBtn').onclick = goHome;
+  $('favBtn').onclick = function () {
+    if (sdkReady && !currentUser) { openLogin('登录后可查看你的收藏'); return; }
+    state.favOnly = !state.favOnly;
+    $('favBtn').classList.toggle('active', state.favOnly);
+    state.q = ''; $('q').value = ''; lastRes = null; state.page = 1;
+    if (state.favOnly) { state.domain = ''; state.aud = ''; state.ind = ''; state.dur = ''; renderChips(); }
+    render();
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('#viewToggle button'), function (b) {
+    b.onclick = function () {
+      state.view = b.getAttribute('data-view'); state.page = 1;
+      writeJSON(VIEW_KEY, state.view);
+      Array.prototype.forEach.call(document.querySelectorAll('#viewToggle button'), function (x) {
+        var on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      logEvent('click', { target: 'view_' + state.view });
+      render();
+    };
+  });
+  $('drawerClose').onclick = closeDrawer;
+  $('overlay').onclick = closeDrawer;
+  $('askBtn').onclick = function () { openContact(); };
+  $('askBtn2').onclick = function () { openDemand({ need: '找课程 / 课程匹配' }); };
+  $('askBtn3').onclick = function () { openContact(); };
+  $('favDetailBtn').onclick = function () {
+    if (!current) return;
+    var added = toggleFav(current.no);
+    if (currentUser || !sdkReady) toast(added ? '已加入收藏' : '已取消收藏');
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-svc]'), function (b) {
+    b.onclick = function () {
+      var svc = b.getAttribute('data-svc');
+      openDemand({ need: svc === '企业内训' ? '企业内训定制' : svc, svc: svc });
+    };
+  });
+  $('contactClose').onclick = closeContact;
+  $('contactModal').addEventListener('click', function (e) { if (e.target === $('contactModal')) closeContact(); });
+  $('contactDemandBtn').onclick = function () { closeContact(); openDemand({ need: '获取完整课纲', courseNo: current ? current.no : null }); };
+  $('copyLinkBtn').onclick = function () { copyCurrentLink(current ? '#c' + current.no : ''); };
+  $('copyLinkBtn2').onclick = function () { copyCurrentLink(current ? '#c' + current.no : ''); };
+
+  // 登录弹窗
+  $('loginClose').onclick = closeLogin;
+  $('loginModal').addEventListener('click', function (e) { if (e.target === $('loginModal')) closeLogin(); });
+  $('emailToggle').onclick = function () {
+    var showEmail = $('paneEmail').hidden;
+    $('paneEmail').hidden = !showEmail;
+    $('paneWechat').hidden = showEmail;
+    $('emailToggle').textContent = showEmail ? '使用微信扫码登录' : '使用邮箱验证码登录';
+    $('loginMsg').hidden = true;
+  };
+  // 个人中心
+  $('accountClose').onclick = closeAccount;
+  $('accountModal').addEventListener('click', function (e) { if (e.target === $('accountModal')) closeAccount(); });
+  $('acLogoutBtn').onclick = doLogout;
+  $('wechatLoginBtn').onclick = loginWechat;
+  $('sendCodeBtn').onclick = sendEmailCode;
+  $('emailLoginBtn').onclick = submitEmailLogin;
+
+  // 需求弹窗
+  $('demandBtn').onclick = function () { openDemand({}); };
+  if ($('footerDemandBtn')) $('footerDemandBtn').onclick = function () { openDemand({}); };
+  $('floatDemand').onclick = function () { openDemand({}); };
+  Array.prototype.forEach.call(document.querySelectorAll('.demand-card'), function (b) {
+    b.onclick = function () { openDemand({ role: b.getAttribute('data-role'), need: b.getAttribute('data-need') || '找课程 / 课程匹配' }); };
+  });
+  Array.prototype.forEach.call($('roleChips').querySelectorAll('.opt-chip'), function (c) {
+    c.onclick = function () { demandState.role = c.getAttribute('data-v'); pickChip('roleChips', demandState.role); };
+  });
+  Array.prototype.forEach.call($('needChips').querySelectorAll('.opt-chip'), function (c) {
+    c.onclick = function () { demandState.need = c.getAttribute('data-v'); pickChip('needChips', demandState.need); };
+  });
+  $('demandForm').addEventListener('submit', submitDemand);
+  $('demandClose').onclick = closeDemand;
+  $('demandCancel').onclick = closeDemand;
+  $('demandDone').onclick = function () { closeDemand(); if (current) openCourse(current.no); };
+  $('demandModal').addEventListener('click', function (e) { if (e.target === $('demandModal')) closeDemand(); });
+
+  // 额度弹窗
+  $('quotaClose').onclick = closeQuotaBlocked;
+  $('quotaModal').addEventListener('click', function (e) { if (e.target === $('quotaModal')) closeQuotaBlocked(); });
+  $('quotaDemandBtn').onclick = function () { closeQuotaBlocked(); openDemand({ need: '找课程 / 课程匹配' }); };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (!$('quotaModal').hidden) closeQuotaBlocked();
+      else if (!$('accountModal').hidden) closeAccount();
+      else if (!$('demandModal').hidden) closeDemand();
+      else if (!$('loginModal').hidden) closeLogin();
+      else if (!$('contactModal').hidden) closeContact();
+      else if (current) closeDrawer();
+    }
+    if (e.key === '/' && document.activeElement !== $('q')) { e.preventDefault(); $('q').focus(); }
+  });
+
+  /* ================= 启动 ================= */
+  var savedView = readJSON(VIEW_KEY, 'card');
+  var urlView = new URLSearchParams(location.search).get('view');
+  if (urlView === 'table' || urlView === 'card') savedView = urlView;
+  if (savedView === 'table') {
+    state.view = 'table';
+    Array.prototype.forEach.call(document.querySelectorAll('#viewToggle button'), function (x) {
+      var on = x.getAttribute('data-view') === 'table';
+      x.classList.toggle('active', on); x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  $('heroTotal').textContent = DATA.meta.total;
+  $('footerNote').textContent = '公开大纲 · 共 ' + DATA.meta.total + ' 门 · 更新 ' + DATA.meta.generated;
+
+  // 吸顶头部：下滚收紧折叠（搜索栏始终可见可用）
+  var hdEl = $('siteHeader');
+  function onScroll() {
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    hdEl.classList.toggle('compact', y > 110);
+    hdEl.classList.toggle('has-shadow', y > 6);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  function handleOAuthCallback() {
+    var u = new URL(location.href);
+    if (!u.searchParams.has('code') && !u.searchParams.has('error')) return Promise.resolve();
+    var provider = u.searchParams.get('provider');
+    if (provider !== 'wechat') { return Promise.resolve(); }
+    if (typeof cloud.auth.handleWechatWebCallback !== 'function') { toast('登录组件版本过旧，请刷新页面'); return Promise.resolve(); }
+    return cloud.auth.handleWechatWebCallback.call(cloud.auth).then(function (res) {
+      if (res && res.error) { toast('微信登录失败：' + (res.error.message || '请重试')); return; }
+      if (res && res.data) {
+        ['code', 'state', 'provider'].forEach(function (k) { u.searchParams.delete(k); });
+        if (history.replaceState) history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+    }, function () { toast('微信登录失败，请重试'); });
+  }
+
+  handleOAuthCallback().then(function () {
+    return restoreSession();
+  }).then(function () {
+    return loadRemoteConfig();
+  }).then(function () {
+    applyFlags();
+    renderAuth();
+    renderChips();
+    renderQuota();
+    renderFavCount();
+    render();
+    logEvent('view', { ref: (document.referrer || '').slice(0, 100), view: state.view, sid: SID });
+    if (currentUser) return refreshUserState().then(function () { renderAuth(); renderFavCount(); renderQuota(); render(); });
+  }).then(function () {
+    var qp = new URLSearchParams(location.search).get('q');
+    if (qp) runSearch(qp);
+    var m = /^#c(\d+)$/.exec(location.hash || '');
+    if (m && byNo[parseInt(m[1], 10)]) openCourse(parseInt(m[1], 10));
+  });
+})();

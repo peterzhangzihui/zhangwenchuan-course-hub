@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>张博士课程库 · 管理后台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6fb;color:#0e1a2b;font-size:14px}
+a{color:#1554d1;text-decoration:none}
+.topbar{background:#fff;border-bottom:1px solid #e6ebf2;padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:20}
+.brand{font-weight:800;font-size:16px}
+.brand small{font-weight:500;color:#6b7a90;margin-left:8px;font-size:12px}
+.topbar .right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 20px 60px}
+.btn{border:1px solid #d8e0ec;background:#fff;color:#243247;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:#9dbeff;color:#1554d1}
+.btn.primary{background:#1554d1;border-color:#1554d1;color:#fff;font-weight:600}
+.btn.danger{color:#b91c1c;border-color:#f3c4c4}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.gate{max-width:520px;margin:60px auto;background:#fff;border:1px solid #e2e8f2;border-radius:16px;padding:26px}
+.gate h2{margin:0 0 6px;font-size:20px}
+.gate p{margin:0 0 14px;color:#5b6b82;font-size:13px;line-height:1.6}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button{border:1px solid #e2e8f2;background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer;color:#44536a}
+.tabs button.active{background:#1554d1;border-color:#1554d1;color:#fff;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.metric{background:#fff;border:1px solid #e2e8f2;border-radius:12px;padding:14px}
+.metric b{display:block;font-size:24px;font-weight:800;color:#0e1a2b;line-height:1.2}
+.metric span{font-size:12px;color:#6b7a90}
+.panel{background:#fff;border:1px solid #e2e8f2;border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h3{margin:0 0 10px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eef2f7;vertical-align:top}
+th{color:#6b7a90;font-weight:600;font-size:12px;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label.f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12.5px;color:#44536a;font-weight:600}
+label.f input,label.f textarea,label.f select{border:1px solid #d8e0ec;border-radius:8px;padding:7px 9px;font-size:13.5px;font-family:inherit;color:#0e1a2b;background:#fff}
+label.f textarea{min-height:60px}
+.msg{padding:8px 10px;border-radius:8px;font-size:13px;margin:8px 0}
+.msg.err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+.msg.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modal[hidden]{display:none}
+.modal-card{background:#fff;border-radius:14px;padding:20px;width:min(640px,100%);max-height:90vh;overflow:auto}
+.modal-card h3{margin:0 0 12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+.pill.new{background:#fff1e6;color:#b45309}
+.pill.contacted{background:#e8f0ff;color:#1d4ed8}
+.pill.done{background:#e8f7ee;color:#15803d}
+.pill.hide{background:#fdeaea;color:#b91c1c}
+.row-actions{display:flex;gap:6px;flex-wrap:wrap}
+.search-inp{border:1px solid #d8e0ec;border-radius:8px;padding:7px 10px;font-size:13px;width:260px;max-width:100%}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.muted{color:#6b7a90;font-size:12px}
+.hidden{display:none!important}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">张博士课程库 · 管理后台<small>仅管理员可见</small></div>
+  <div class="right">
+    <a class="btn" href="index.html" id="backHome">← 返回前台</a>
+    <span id="who" class="muted"></span>
+    <button class="btn hidden" id="logoutBtn" type="button">退出</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- 登录 / 管理员验证 -->
+  <div class="gate" id="gate">
+    <h2>管理员登录</h2>
+    <p>用张博士的微信或邮箱登录，首次进入需输入管理员验证码；验证通过后本页仅对该账号开放。</p>
+    <div id="gateStep1">
+      <button class="btn primary" id="gateWechat" type="button" style="width:100%;padding:10px;margin-bottom:8px">微信扫码登录</button>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input id="gateEmail" type="email" placeholder="管理员邮箱" style="flex:1;border:1px solid #d8e0ec;border-radius:8px;padding:8px 10px">
+        <button class="btn" id="gateSendCode" type="button">发验证码</button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <input id="gateCode" placeholder="邮箱验证码" style="flex:1;border:1px solid #d8e0ec;border-radius:8px;padding:8px 10px">
+        <button class="btn primary" id="gateEmailLogin" type="button">登录</button>
+      </div>
+    </div>
+    <div id="gateStep2" class="hidden" style="margin-top:14px">
+      <label class="f">管理员验证码<input id="gatePass" type="password" placeholder="输入管理员验证码"></label>
+      <button class="btn primary" id="gateClaim" type="button">验证并进入后台</button>
+    </div>
+    <div class="msg err hidden" id="gateMsg"></div>
+  </div>
+
+  <!-- 后台主体 -->
+  <div id="app" class="hidden">
+    <div class="tabs" id="tabs">
+      <button type="button" data-tab="overview" class="active">访问概览</button>
+      <button type="button" data-tab="leads">需求线索</button>
+      <button type="button" data-tab="courses">课程管理</button>
+      <button type="button" data-tab="flags">入口与额度</button>
+      <button type="button" data-tab="audit">目录核对</button>
+      <button type="button" data-tab="profile">个人介绍（二期）</button>
+    </div>
+
+    <section id="tab-overview">
+      <div class="cards" id="metrics"></div>
+      <div class="grid2">
+        <div class="panel"><h3>热门搜索词</h3><div id="topSearches"></div></div>
+        <div class="panel"><h3>被查看最多的课程</h3><div id="topCourses"></div></div>
+      </div>
+      <div class="panel"><h3>最近访问与行为</h3><div style="max-height:420px;overflow:auto" id="recentEvents"></div></div>
+    </section>
+
+    <section id="tab-leads" class="hidden">
+      <div class="panel">
+        <div class="toolbar">
+          <h3 style="margin:0">需求线索 <span class="muted" id="leadCount"></span></h3>
+          <div>
+            <select id="leadFilter" class="search-inp">
+              <option value="">全部状态</option>
+              <option value="new">待联系</option>
+              <option value="contacted">已联系</option>
+              <option value="done">已完成</option>
+            </select>
+            <button class="btn sm" id="leadReload" type="button">刷新</button>
+          </div>
+        </div>
+        <div id="leadsTable"></div>
+      </div>
+    </section>
+
+    <section id="tab-courses" class="hidden">
+      <div class="panel">
+        <div class="toolbar">
+          <h3 style="margin:0">课程管理 <span class="muted" id="courseCount"></span></h3>
+          <input id="courseSearch" class="search-inp" placeholder="搜索课程名 / 领域 / 行业">
+        </div>
+        <p class="muted" style="margin:0 0 10px">修改、隐藏（删除）会实时同步到前台（写入 course_overrides）；「恢复原始」可清除覆盖。</p>
+        <div id="courseTable" style="max-height:620px;overflow:auto"></div>
+      </div>
+    </section>
+
+    <section id="tab-flags" class="hidden">
+      <div class="panel">
+        <h3>功能入口可见性</h3>
+        <div id="flagList"></div>
+      </div>
+      <div class="panel">
+        <h3>每日检索额度</h3>
+        <label class="f" style="max-width:260px">每个登录用户每天可检索次数
+          <input id="quotaLimit" type="number" min="1" max="100">
+        </label>
+        <button class="btn primary" id="quotaSave" type="button">保存额度</button>
+        <div class="msg ok hidden" id="quotaMsg"></div>
+      </div>
+    </section>
+
+    <section id="tab-audit" class="hidden">
+      <div id="auditBox"></div>
+    </section>
+
+    <section id="tab-profile" class="hidden">
+      <div class="panel">
+        <h3>个人介绍（二期 · 仅管理员可见，不对前台展示）</h3>
+        <p class="muted" style="margin:0 0 12px">先在这里沉淀内容，后续决定对外展示时再一键开启。不会自动出现在前台页面。</p>
+        <div class="grid2">
+          <label class="f">对外称呼<input id="pfName" placeholder="如：张闻川 博士"></label>
+          <label class="f">身份标签<input id="pfTitle" placeholder="如：企业AI智能实战提升专家"></label>
+        </div>
+        <label class="f">一句话定位<input id="pfPitch" placeholder="如：把AI从概念讲到能落地的工作流"></label>
+        <label class="f">个人简介<textarea id="pfBio" rows="5" placeholder="3–6 句：背景、专注方向、授课风格"></textarea></label>
+        <label class="f">擅长领域（逗号分隔）<input id="pfSkills" placeholder="如：企业AI内训, AI工作流落地, 智能体搭建"></label>
+        <label class="f">代表经历 / 服务过的客户（脱敏后使用）<textarea id="pfRecord" rows="4" placeholder="不要写未授权公开的客户名，写行业 + 规模 + 成果即可"></textarea></label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="pfPublic" type="checkbox" style="width:auto"> 允许后续对外展示（当前版本前台不读取）</label>
+        <button class="btn primary" id="pfSave" type="button">保存个人介绍</button>
+        <div class="msg ok hidden" id="pfMsg"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 课程编辑弹窗 -->
+<div class="modal" id="editModal" hidden>
+  <div class="modal-card">
+    <h3 id="editTitle">编辑课程</h3>
+    <div id="editFields"></div>
+    <div class="msg err hidden" id="editMsg"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn" id="editCancel" type="button">取消</button>
+      <button class="btn primary" id="editSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" style="position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#0e1a2b;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:99" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="cloud-config.js"></script>
+<script src="data.js"></script>
+<script src="audit_data.js"></script>
+<script src="admin.js"></script>
+<script>document.getElementById("backHome").href="index.html"+location.search;</script>
+</body>
+</html>
