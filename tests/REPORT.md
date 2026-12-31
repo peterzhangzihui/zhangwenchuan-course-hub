@@ -108,3 +108,18 @@
 - 「制造业」检索命中 3 门相关课并展示匹配理由（qa_quota.png）
 - 46 门分页：5 页、每页 10 门（full.png）
 - 评价数据脱敏：不含客户名/人名/地区名，均分 4.66 由 23 场 × 加权重算一致
+
+---
+
+## v1.4 验收（2026-12-31 晚 · 登录墙与评价改版）
+
+- `python tests/test_data.py` 38/38；`node tests/search_regression.js` 39/39
+- 评语溯源：`_work/make_reviews.py` 逐片段校验通过（34 条全部可在问卷原文找到，0 条编造）
+- 均分核算：好评（4–5 分）530 份 → 4.81；全体 568 份 → 4.66
+- 线上核验（curl）：首页含「企业AI智能提升实战专家 / 课程评价 / reviews.js / style3.css?v=14 / 留下需求，我来帮你匹配课程或定制方案」；admin.html 含「个人介绍（二期）/ 管理员验证码 / 入口与额度」
+- 截图核验：未登录态（评价锁定卡 + 页脚登录查看联系方式 + 合作方式三卡 + 需求条）；解锁态（4.81 评分、词云、6 条/批评价墙、箭头与 6 个圆点、自动轮播生效）
+- DB：`set_admin_passcode(text,text)` 已创建（SECURITY DEFINER，仅 app_admins 可用）；feature_flags 新增 3 个 authwall_* 开关均为 true
+- Git：main 已推送 github.com/peterzhangzihui/zhangwenchuan-course-hub
+
+### 未自动化验证（需真实账号）
+- 微信扫码 / 邮箱验证码登录 → 登录后评价与联系方式解锁 → 后台修改验证码：需张博士用真实微信在手机上点一次确认。
