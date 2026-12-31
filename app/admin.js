@@ -228,25 +228,32 @@
     var list = (usersInfo.users || []).slice();
     var ev = events || [];
     var searchToday = 0, activeToday = {};
-    var vmap = {};
+    var dm = {}, todayKey = todayStr();
     ev.forEach(function (e) {
       var isV = !e.owner_id || e.owner_id === 'anon';
       var today = isToday(e.created_at);
-      if (e.kind === 'search' && today) searchToday++;
+      if ((e.kind === 'search' || e.kind === 'search_anon') && today) searchToday++;
       if (!isV) { if (today) activeToday[e.owner_id] = 1; return; }
-      var sid = (e.payload && e.payload.sid) || '未知';
-      var v = vmap[sid] || (vmap[sid] = { sid: sid, n: 0, today: 0, first: e.created_at, last: e.created_at });
-      v.n++; if (today) v.today++;
-      if (e.created_at < v.first) v.first = e.created_at;
-      if (e.created_at > v.last) v.last = e.created_at;
+      var d = new Date(e.created_at); if (isNaN(d.getTime())) return;
+      var k = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      var row = dm[k] || (dm[k] = { day: k, pv: 0, sids: {}, searches: 0, courseViews: 0 });
+      if (e.kind === 'view') {
+        row.pv++;
+        var sid = e.payload && e.payload.sid;
+        if (sid) row.sids[sid] = 1;
+      } else if (e.kind === 'search_anon') row.searches++;
+      else if (e.kind === 'course_view') row.courseViews++;
     });
-    var vlist = Object.keys(vmap).map(function (k) { return vmap[k]; }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
-    var todayVisitors = vlist.filter(function (v) { return v.today > 0; }).length;
+    var dlist = Object.keys(dm).sort().reverse().map(function (k) {
+      var r = dm[k];
+      return { day: r.day, visitors: Object.keys(r.sids).length, pv: r.pv, searches: r.searches, courseViews: r.courseViews };
+    });
+    var todayVisitors = dm[todayKey] ? Object.keys(dm[todayKey].sids).length : 0;
     var metrics = [
       ['登录用户', usersInfo.user_total != null ? usersInfo.user_total : list.length],
       ['今日活跃用户', Object.keys(activeToday).length + todayVisitors],
       ['今日检索次数', searchToday],
-      ['未登录访客（累计）', vlist.length]
+      ['未登录访客（今日）', todayVisitors]
     ];
     $('userMetrics').innerHTML = metrics.map(function (m) { return '<div class="metric"><b>' + m[1] + '</b><span>' + m[0] + '</span></div>'; }).join('');
 
@@ -278,11 +285,11 @@
       b.onclick = function () { userAction(b.getAttribute('data-uact'), b.getAttribute('data-u')); };
     });
 
-    $('visitorCount').textContent = '共 ' + vlist.length + ' 个匿名代号 · 今日 ' + todayVisitors + ' 个';
-    if (!vlist.length) $('visitorTable').innerHTML = '<p class="muted">暂无未登录访客记录</p>';
-    else $('visitorTable').innerHTML = '<table><thead><tr><th>访客代号</th><th>访问次数</th><th>今日操作</th><th>最近访问</th><th>首次访问</th></tr></thead><tbody>' +
-      vlist.slice(0, 150).map(function (v) {
-        return '<tr><td>' + esc(v.sid) + '</td><td>' + v.n + '</td><td>' + v.today + '</td><td style="white-space:nowrap">' + fmtTime(v.last) + '</td><td style="white-space:nowrap">' + fmtTime(v.first) + '</td></tr>';
+    $('visitorCount').textContent = '最近 30 天 · 共 ' + dlist.length + ' 天有记录 · 今日 ' + todayVisitors + ' 位';
+    if (!dlist.length) $('visitorTable').innerHTML = '<p class="muted">暂无未登录访客记录</p>';
+    else $('visitorTable').innerHTML = '<table><thead><tr><th>日期</th><th>未登录访客数（按代号去重）</th><th>页面访问次数</th><th>体验检索次数</th><th>查看课程次数</th></tr></thead><tbody>' +
+      dlist.slice(0, 30).map(function (r) {
+        return '<tr><td style="white-space:nowrap">' + esc(r.day) + (r.day === todayKey ? ' <span class="pill done">今天</span>' : '') + '</td><td>' + r.visitors + '</td><td>' + r.pv + '</td><td>' + r.searches + '</td><td>' + r.courseViews + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
 

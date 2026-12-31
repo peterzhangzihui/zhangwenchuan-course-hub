@@ -145,8 +145,8 @@ label.f textarea{min-height:60px}
         <div id="userTable"></div>
       </div>
       <div class="panel">
-        <h3>未登录访客 <span class="muted" id="visitorCount"></span></h3>
-        <p class="muted" style="margin:0 0 10px">未登录访客按浏览器匿名代号（sid）归并，没有名字与账号额度，每天体验 3 次（记在其浏览器本地）；服务端只记录访问行为，不存手机号、不存姓名。</p>
+        <h3>未登录访客（按天汇总） <span class="muted" id="visitorCount"></span></h3>
+        <p class="muted" style="margin:0 0 10px">未登录访客不做逐人明细，只按天汇总最近 30 天。「访客数」按浏览器匿名代号去重（清缓存、换设备、无痕浏览都会算成新访客，仅作趋势参考）；「页面访问次数」= 打开页面次数；「体验检索次数」= 未登录状态下的检索次数；服务端不存手机号、不存姓名。</p>
         <div id="visitorTable" style="max-height:420px;overflow:auto"></div>
       </div>
     </section>
@@ -231,7 +231,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=20"></script>
+<script src="admin.js?v=21"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>
