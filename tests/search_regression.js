@@ -72,5 +72,20 @@ for (let i = 0; i < 200; i++) CS.search('制造业中高层想学AI落地', idx)
 const dt = Date.now() - t0;
 ok(dt / 200 < 5, '单次检索平均耗时 ' + (dt / 200).toFixed(2) + ' ms（<5ms）');
 
+console.log('\n== 4. 生产链路一致性（防字段名错位） ==');
+// 复现 app.js 的真实映射：把 variants[0].outline 拼成 c.outline 再建索引
+const raw = DATA.courses.map(c => {
+  const copy = Object.assign({}, c);
+  copy.outline = (c.variants && c.variants[0] ? c.variants[0].outline.map(x => x[1]).join(' ') : '');
+  return copy;
+});
+const idxProd = CS.buildIndex(raw);
+const bodyDocs = idxProd.docs.filter(d => Object.keys(d.body).length > 0).length;
+ok(bodyDocs === raw.length, '大纲正文全部进入索引（' + bodyDocs + '/' + raw.length + '）');
+const appSrc = fs.readFileSync(path.join(ROOT, 'app', 'app.js'), 'utf8');
+ok(/c\.outline\s*=/.test(appSrc), 'app.js 写入 c.outline（search.js buildIndex 读取的字段名）');
+const bodyHit = CS.search('现场投票 如果明天只能让AI先帮人社经办做一件事', idxProd, { limit: 5 });
+ok(bodyHit.length > 0 && bodyHit[0].hitBody.length >= 3, '仅出现在大纲正文的语句能命中并标记正文命中（hitBody=' + (bodyHit[0] ? bodyHit[0].hitBody.length : 0) + '）');
+
 console.log('\n结果：' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

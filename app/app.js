@@ -22,7 +22,9 @@
   var ANON_KEY = 'zbc_anon_v1';
   var ANON_COOKIE = 'zbc_a1';
   var baseCourses = DATA.courses.map(function (c) {
-    c._outline = (c.variants && c.variants[0] ? c.variants[0].outline.map(function (x) { return x[1]; }).join(' ') : '');
+    var outlineText = (c.variants && c.variants[0] ? c.variants[0].outline.map(function (x) { return x[1]; }).join(' ') : '');
+    c.outline = outlineText;   // search.js 的 buildIndex 读 c.outline（正文层索引）
+    c._outline = outlineText;
     return c;
   });
   var courses = baseCourses.slice();
