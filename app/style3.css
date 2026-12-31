@@ -126,3 +126,12 @@ main{padding-top:0}
   .fm-grid2{grid-template-columns:1fr}
   .fc-qr img{width:112px;height:112px}
 }
+
+/* ===== 个人中心：管理后台六模块入口 ===== */
+#acAdminSec{margin-top:4px}
+.ac-admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ac-admin-btn{border:1px solid var(--line);background:#f7f9fd;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600;color:#0e1a2b;text-align:left;cursor:pointer;transition:all .16s}
+.ac-admin-btn:hover{border-color:#9dbeff;background:#eef4ff;color:var(--primary)}
+.ac-gate-link{border:0;background:none;border-radius:8px;padding:8px 10px;font-size:12px;color:var(--ink-3);cursor:pointer;margin-right:auto}
+.ac-gate-link:hover{color:var(--primary);text-decoration:underline}
+.ac-gate-link[hidden]{display:none}

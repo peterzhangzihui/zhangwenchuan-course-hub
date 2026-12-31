@@ -401,6 +401,13 @@
     logEvent('click', { target: 'open_account' });
   }
   function closeAccount() { $('accountModal').hidden = true; }
+  function adminUrl(tab) {
+    var u = new URL(location.href);
+    u.pathname = u.pathname.replace(/[^\/]*$/, 'admin.html');
+    ['code', 'state', 'provider', 'error'].forEach(function (k) { u.searchParams.delete(k); });
+    if (tab) u.searchParams.set('tab', tab); else u.searchParams.delete('tab');
+    return u.pathname + u.search;
+  }
   function renderAccount() {
     if (!currentUser) return;
     var name = userLabel(currentUser);
@@ -410,8 +417,8 @@
     $('acQuota').textContent = '剩余 ' + Math.max(0, quota.remaining) + ' / ' + quota.limit + ' 次';
     var nos = Object.keys(favSet).map(function (k) { return parseInt(k, 10); }).filter(function (n) { return !!byNo[n]; });
     $('acFavN').textContent = nos.length + ' 门';
-    $('acAdminBtn').hidden = !isAdmin;
-    $('acAdminBtn').onclick = function () { location.href = 'admin.html' + location.search; };
+    if ($('acAdminSec')) $('acAdminSec').hidden = !isAdmin;
+    if ($('acAdminGate')) $('acAdminGate').hidden = isAdmin;
     if (!nos.length) {
       $('acFavs').innerHTML = '<div class="ac-empty">还没有收藏课程。在课程详情里点「收藏」即可保存。</div>';
       return;
@@ -908,6 +915,10 @@
     $('loginMsg').hidden = true;
   };
   // 个人中心
+  Array.prototype.forEach.call(document.querySelectorAll('.ac-admin-btn'), function (b) {
+    b.onclick = function () { location.href = adminUrl(b.getAttribute('data-tab')); };
+  });
+  if ($('acAdminGate')) $('acAdminGate').onclick = function () { location.href = adminUrl('overview'); };
   $('accountClose').onclick = closeAccount;
   $('accountModal').addEventListener('click', function (e) { if (e.target === $('accountModal')) closeAccount(); });
   $('acLogoutBtn').onclick = doLogout;

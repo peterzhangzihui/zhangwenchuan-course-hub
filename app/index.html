@@ -6,9 +6,9 @@
 <title>张闻川博士 · 课程大纲库</title>
 <meta name="description" content="用一句话描述你的行业、听众和问题，找到最合适的课程，并查看公开大纲。">
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
-<link rel="stylesheet" href="style.css?v=14">
-<link rel="stylesheet" href="style2.css?v=14">
-<link rel="stylesheet" href="style3.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style2.css?v=15">
+<link rel="stylesheet" href="style3.css?v=15">
 </head>
 <body>
 <!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
@@ -130,9 +130,8 @@
     </div>
     <div class="rv-body" id="reviewsBody" hidden>
       <aside class="rv-score">
-        <div class="rv-num"><span id="rvScore">4.81</span><em>/ 5</em></div>
-        <div class="rv-stars" aria-hidden="true">★★★★★</div>
-        <div class="rv-meta">学员好评评分</div>
+        <div class="rv-num"><span id="rvScore">96.2</span><em>分</em></div>
+        <div class="rv-meta">学员好评评分 · 满分 100</div>
         <div class="rv-cloud" id="rvCloud" aria-label="学员反馈高频词"></div>
       </aside>
       <div class="rv-wall">
@@ -291,8 +290,19 @@
       <div class="ac-sec-title">我收藏的课程</div>
       <div class="ac-favs" id="acFavs"></div>
     </div>
+    <div class="ac-sec" id="acAdminSec" hidden>
+      <div class="ac-sec-title">管理后台（仅管理员可见）</div>
+      <div class="ac-admin-grid">
+        <button type="button" class="ac-admin-btn" data-tab="overview">访问概览</button>
+        <button type="button" class="ac-admin-btn" data-tab="leads">需求线索</button>
+        <button type="button" class="ac-admin-btn" data-tab="courses">课程管理</button>
+        <button type="button" class="ac-admin-btn" data-tab="flags">入口与额度</button>
+        <button type="button" class="ac-admin-btn" data-tab="audit">目录核对</button>
+        <button type="button" class="ac-admin-btn" data-tab="profile">个人介绍（二期）</button>
+      </div>
+    </div>
     <div class="modal-actions ac-actions">
-      <button class="btn-outline" id="acAdminBtn" type="button" hidden>管理后台</button>
+      <button class="ac-gate-link" id="acAdminGate" type="button" hidden>管理员入口</button>
       <button class="btn-outline" id="acLogoutBtn" type="button">退出登录</button>
     </div>
   </div>
@@ -378,10 +388,10 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script src="cloud-config.js?v=14"></script>
-<script src="data.js?v=14"></script>
-<script src="search.js?v=14"></script>
-<script src="reviews.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="cloud-config.js?v=15"></script>
+<script src="data.js?v=15"></script>
+<script src="search.js?v=15"></script>
+<script src="reviews.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

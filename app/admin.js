@@ -90,10 +90,21 @@
       });
     });
   }
+  function activateTab(tab) {
+    var valid = ['overview', 'leads', 'courses', 'flags', 'audit', 'profile'];
+    if (valid.indexOf(tab) < 0) tab = 'overview';
+    Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) {
+      x.classList.toggle('active', x.getAttribute('data-tab') === tab);
+    });
+    valid.forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
+    try { history.replaceState(null, '', (function () { var u = new URL(location.href); u.searchParams.set('tab', tab); return u.pathname + u.search; })()); } catch (e) { }
+  }
   function showApp() {
     $('gate').classList.add('hidden');
     $('app').classList.remove('hidden');
     $('logoutBtn').classList.remove('hidden');
+    var initTab = new URL(location.href).searchParams.get('tab');
+    activateTab(initTab || 'overview');
     loadData().then(renderAll);
   }
   function loadData() {
@@ -386,11 +397,7 @@
   $('gateClaim').onclick = gateClaim;
   $('logoutBtn').onclick = logout;
   Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) {
-    b.onclick = function () {
-      var tab = b.getAttribute('data-tab');
-      Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) { x.classList.toggle('active', x === b); });
-      ['overview', 'leads', 'courses', 'flags', 'audit', 'profile'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== tab); });
-    };
+    b.onclick = function () { activateTab(b.getAttribute('data-tab')); };
   });
   $('leadFilter').onchange = renderLeads;
   $('leadReload').onclick = function () { loadData().then(function () { renderAll(); toast('已刷新'); }); };

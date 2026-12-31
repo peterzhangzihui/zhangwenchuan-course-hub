@@ -86,8 +86,9 @@ for w in LEX:
 cloud = [{'w': k, 'c': v} for k, v in sorted(cnt.items(), key=lambda x: -x[1])][:28]
 
 out = {
-    'score': '%.2f' % mean_good,
-    'score_note': '好评评分均值（4–5 分）',
+    'score': '%.1f' % (mean_good * 20),
+    'score_note': '百分制（学员好评评分折算，满分 100）',
+    'score_raw5': '%.2f' % mean_good,
     'raw_mean': '%.2f' % all_mean,
     'count_positive': good,
     'count_all': all_n,
