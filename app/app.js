@@ -260,14 +260,30 @@
     }
   });
   function afterLoginRefresh(fromLogin) {
+    if (fromLogin) profileLoginPending = true;
     restoreSession().then(function () {
       if (currentUser) { logEvent('click', { target: 'login_success' }); }
       return refreshUserState();
+    }).then(function () {
+      return touchProfile();
     }).then(function () {
       renderAuth(); renderFavCount(); renderQuota(); render();
       if (!$('accountModal').hidden) renderAccount();
       if (fromLogin && currentUser) toast('登录成功');
     });
+  }
+  /* 登录用户档案：记录名字 / 首次·最近登录 / 累计登录次数 / 最近活跃（存 user_profiles，仅管理员后台可见） */
+  var profileLoginPending = false;
+  function touchProfile() {
+    if (!sdkReady || !currentUser || currentUser.isAnonymous) return Promise.resolve();
+    var isLogin = profileLoginPending; profileLoginPending = false;
+    var u = currentUser;
+    var label = u.email || u.phone || u.name || '';
+    return cloud.database.rpc('touch_profile', {
+      p_label: label || null, p_email: u.email || null, p_phone: u.phone || null, p_name: u.name || null, p_login: !!isLogin
+    }).then(function (r) {
+      if (r && r.error) console.warn('touch_profile failed', r.error.message);
+    }, function (e) { console.warn('touch_profile failed', e); });
   }
   function restoreSession() {
     if (!sdkReady) return Promise.resolve();
@@ -1026,6 +1042,7 @@
     return cloud.auth.handleWechatWebCallback.call(cloud.auth).then(function (res) {
       if (res && res.error) { toast('微信登录失败：' + (res.error.message || '请重试')); return; }
       if (res && res.data) {
+        profileLoginPending = true;
         ['code', 'state', 'provider'].forEach(function (k) { u.searchParams.delete(k); });
         if (history.replaceState) history.replaceState(null, '', u.pathname + u.search + u.hash);
       }
@@ -1044,7 +1061,7 @@
     renderFavCount();
     render();
     logEvent('view', { ref: (document.referrer || '').slice(0, 100), view: state.view, sid: SID });
-    if (currentUser) return refreshUserState().then(function () { renderAuth(); renderFavCount(); renderQuota(); render(); });
+    if (currentUser) return refreshUserState().then(function () { renderAuth(); renderFavCount(); renderQuota(); render(); }).then(function () { return touchProfile(); });
   }).then(function () {
     var qp = new URLSearchParams(location.search).get('q');
     if (qp) runSearch(qp);

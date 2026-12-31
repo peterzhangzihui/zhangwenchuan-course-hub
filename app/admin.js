@@ -9,6 +9,7 @@
   }
   var isAdmin = false, user = null;
   var events = [], leads = [], flags = [], overrides = {}, cfg = {}, courses = (window.COURSE_DATA ? window.COURSE_DATA.courses : []);
+  var usersInfo = { ok: false, users: [], user_total: 0, limit: 10, error: '' };
   var courseByNo = {}; courses.forEach(function (c) { courseByNo[c.no] = c; });
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
@@ -98,7 +99,7 @@
     });
   }
   function activateTab(tab) {
-    var valid = ['overview', 'leads', 'courses', 'flags', 'audit', 'profile'];
+    var valid = ['overview', 'leads', 'users', 'courses', 'flags', 'audit', 'profile'];
     if (valid.indexOf(tab) < 0) tab = 'overview';
     Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) {
       x.classList.toggle('active', x.getAttribute('data-tab') === tab);
@@ -120,12 +121,18 @@
       cloud.database.from('leads').select('*').order('id', { ascending: false }),
       cloud.database.from('feature_flags').select('*').order('key'),
       cloud.database.from('course_overrides').select('*'),
-      cloud.database.from('app_config').select('*')
+      cloud.database.from('app_config').select('*'),
+      cloud.database.rpc('admin_user_list')
     ];
     return Promise.all(q).then(function (r) {
       events = (r[0].data || []); leads = (r[1].data || []); flags = (r[2].data || []);
       overrides = {}; (r[3].data || []).forEach(function (o) { overrides[o.course_no] = o; });
       cfg = {}; (r[4].data || []).forEach(function (c) { cfg[c.key] = c.value; });
+      usersInfo = { ok: false, users: [], user_total: 0, limit: 10, error: '' };
+      var ur = r[5] || {};
+      if (ur.error) usersInfo.error = ur.error.message || '加载失败';
+      else if (ur.data && ur.data.ok) usersInfo = ur.data;
+      else usersInfo.error = (ur.data && ur.data.error) || '无权限';
     });
   }
 
@@ -212,6 +219,63 @@
         });
       };
     });
+  }
+
+  /* ---------- 用户管理 ---------- */
+  function isToday(iso) { if (!iso) return false; var d = new Date(iso); return !isNaN(d.getTime()) && d.toDateString() === new Date().toDateString(); }
+  function renderUsers() {
+    var L = usersInfo.limit || (cfg.search_quota && cfg.search_quota.limit) || 10;
+    var list = (usersInfo.users || []).slice();
+    var ev = events || [];
+    var searchToday = 0, activeToday = {};
+    var vmap = {};
+    ev.forEach(function (e) {
+      var isV = !e.owner_id || e.owner_id === 'anon';
+      var today = isToday(e.created_at);
+      if (e.kind === 'search' && today) searchToday++;
+      if (!isV) { if (today) activeToday[e.owner_id] = 1; return; }
+      var sid = (e.payload && e.payload.sid) || '未知';
+      var v = vmap[sid] || (vmap[sid] = { sid: sid, n: 0, today: 0, first: e.created_at, last: e.created_at });
+      v.n++; if (today) v.today++;
+      if (e.created_at < v.first) v.first = e.created_at;
+      if (e.created_at > v.last) v.last = e.created_at;
+    });
+    var vlist = Object.keys(vmap).map(function (k) { return vmap[k]; }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
+    var todayVisitors = vlist.filter(function (v) { return v.today > 0; }).length;
+    var metrics = [
+      ['登录用户', usersInfo.user_total != null ? usersInfo.user_total : list.length],
+      ['今日活跃用户', Object.keys(activeToday).length + todayVisitors],
+      ['今日检索次数', searchToday],
+      ['未登录访客（累计）', vlist.length]
+    ];
+    $('userMetrics').innerHTML = metrics.map(function (m) { return '<div class="metric"><b>' + m[1] + '</b><span>' + m[0] + '</span></div>'; }).join('');
+
+    $('userCount').textContent = '共 ' + list.length + ' 人';
+    if (usersInfo.error) $('userTable').innerHTML = '<p class="muted">加载用户列表失败：' + esc(usersInfo.error) + '</p>';
+    else if (!list.length) $('userTable').innerHTML = '<p class="muted">暂无登录用户（用户首次登录后自动建档）</p>';
+    else $('userTable').innerHTML = '<table><thead><tr><th>用户</th><th>今日额度</th><th>剩余</th><th>登录次数</th><th>最近登录</th><th>最近活跃</th><th>收藏</th><th>角色</th></tr></thead><tbody>' +
+      list.map(function (u) {
+        var name = u.label || u.email || u.phone || u.name || '—';
+        var sub = '';
+        if (u.name && u.name !== name) sub = '昵称：' + u.name;
+        else if (u.email && u.email !== name) sub = u.email;
+        var id = u.owner_id || '';
+        return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + '</td>' +
+          '<td>' + (u.used_today || 0) + ' / ' + L + '</td>' +
+          '<td>' + (u.remaining != null ? u.remaining : Math.max(L - (u.used_today || 0), 0)) + '</td>' +
+          '<td>' + (u.login_count || 0) + '</td>' +
+          '<td style="white-space:nowrap">' + (fmtTime(u.last_login_at) || '—') + '</td>' +
+          '<td style="white-space:nowrap">' + (fmtTime(u.last_seen_at) || '—') + '</td>' +
+          '<td>' + (u.favorites || 0) + '</td>' +
+          '<td>' + (u.is_admin ? '<span class="pill contacted">管理员</span>' : '<span class="pill done">普通用户</span>') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+
+    $('visitorCount').textContent = '共 ' + vlist.length + ' 个匿名代号 · 今日 ' + todayVisitors + ' 个';
+    if (!vlist.length) $('visitorTable').innerHTML = '<p class="muted">暂无未登录访客记录</p>';
+    else $('visitorTable').innerHTML = '<table><thead><tr><th>访客代号</th><th>访问次数</th><th>今日操作</th><th>最近访问</th><th>首次访问</th></tr></thead><tbody>' +
+      vlist.slice(0, 150).map(function (v) {
+        return '<tr><td>' + esc(v.sid) + '</td><td>' + v.n + '</td><td>' + v.today + '</td><td style="white-space:nowrap">' + fmtTime(v.last) + '</td><td style="white-space:nowrap">' + fmtTime(v.first) + '</td></tr>';
+      }).join('') + '</tbody></table>';
   }
 
   /* ---------- 课程管理 ---------- */
@@ -395,7 +459,7 @@
       cfg.profile_intro = val; $('pfMsg').classList.remove('hidden'); toast('已保存');
     });
   }
-  function renderAll() { renderOverview(); renderLeads(); renderCourses(); renderFlags(); renderAudit(); renderProfile(); }
+  function renderAll() { renderOverview(); renderLeads(); renderUsers(); renderCourses(); renderFlags(); renderAudit(); renderProfile(); }
 
   /* ---------- 事件 ---------- */
   $('gateWechat').onclick = gateWechat;
@@ -410,6 +474,7 @@
   });
   $('leadFilter').onchange = renderLeads;
   $('leadReload').onclick = function () { loadData().then(function () { renderAll(); toast('已刷新'); }); };
+  if ($('userReload')) $('userReload').onclick = function () { loadData().then(function () { renderUsers(); toast('已刷新'); }); };
   $('courseSearch').oninput = renderCourses;
   $('editCancel').onclick = function () { $('editModal').hidden = true; };
   $('editSave').onclick = saveEdit;

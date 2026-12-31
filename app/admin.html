@@ -97,6 +97,7 @@ label.f textarea{min-height:60px}
     <div class="tabs" id="tabs">
       <button type="button" data-tab="overview" class="active">访问概览</button>
       <button type="button" data-tab="leads">需求线索</button>
+      <button type="button" data-tab="users">用户管理</button>
       <button type="button" data-tab="courses">课程管理</button>
       <button type="button" data-tab="flags">入口与额度</button>
       <button type="button" data-tab="audit">目录核对</button>
@@ -127,6 +128,23 @@ label.f textarea{min-height:60px}
           </div>
         </div>
         <div id="leadsTable"></div>
+      </div>
+    </section>
+
+    <section id="tab-users" class="hidden">
+      <div class="cards" id="userMetrics"></div>
+      <div class="panel">
+        <div class="toolbar">
+          <h3 style="margin:0">登录用户 <span class="muted" id="userCount"></span></h3>
+          <button class="btn sm" id="userReload" type="button">刷新</button>
+        </div>
+        <p class="muted" style="margin:0 0 10px">名字取登录账号（邮箱 / 手机）；「今日额度」为已用 / 每日上限，0 点（上海时间）重置；「登录次数」为累计成功登录次数（微信扫码、邮箱验证码各记 1 次，仅打开页面不重复计数）。</p>
+        <div id="userTable"></div>
+      </div>
+      <div class="panel">
+        <h3>未登录访客 <span class="muted" id="visitorCount"></span></h3>
+        <p class="muted" style="margin:0 0 10px">未登录访客按浏览器匿名代号（sid）归并，没有名字与账号额度，每天体验 3 次（记在其浏览器本地）；服务端只记录访问行为，不存手机号、不存姓名。</p>
+        <div id="visitorTable" style="max-height:420px;overflow:auto"></div>
       </div>
     </section>
 
@@ -210,7 +228,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=18"></script>
+<script src="admin.js?v=19"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>
