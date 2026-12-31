@@ -86,7 +86,7 @@ label.f textarea{min-height:60px}
       </div>
     </div>
     <div id="gateStep2" class="hidden" style="margin-top:14px">
-      <label class="f">管理员验证码<input id="gatePass" type="password" placeholder="输入管理员验证码"></label>
+      <label class="f">管理员验证码<input id="gatePass" type="password" autocomplete="off" placeholder="输入管理员验证码"></label>
       <button class="btn primary" id="gateClaim" type="button">验证并进入后台</button>
     </div>
     <div class="msg err hidden" id="gateMsg"></div>
@@ -207,10 +207,10 @@ label.f textarea{min-height:60px}
 <div class="toast" id="toast" style="position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#0e1a2b;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:99" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script src="cloud-config.js?v=15"></script>
+<script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=15"></script>
+<script src="admin.js?v=18"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>

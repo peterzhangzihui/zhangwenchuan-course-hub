@@ -228,6 +228,7 @@
   }
   function doLogout() {
     if (!cloud) return;
+    if (!window.confirm('确定退出登录？退出后下次打开需要重新扫码或输验证码。')) return;
     cloud.auth.signOut().then(function () {
       currentUser = null; isAdmin = false; favSet = {}; lastRes = null;
       quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
@@ -236,6 +237,28 @@
       toast('已退出登录');
     });
   }
+  // 多标签页登录态同步：其它窗口登录 / 退出 / 刷新令牌时，本页同步更新，不需要重新登录
+  window.addEventListener('storage', function (e) {
+    if (!e.key || e.key.indexOf('workbuddy-cloud.session.') !== 0) return;
+    var was = !!currentUser, u = null;
+    if (e.newValue) { try { u = (JSON.parse(e.newValue) || {}).user || null; } catch (err) { u = null; } }
+    if (u) {
+      var same = currentUser && currentUser.id && currentUser.id === u.id;
+      currentUser = u;
+      if (same) return;
+      refreshUserState().then(function () {
+        renderAuth(); renderFavCount(); renderQuota(); render();
+        if (!$('accountModal').hidden) renderAccount();
+      });
+    } else {
+      if (!was) return;
+      currentUser = null; isAdmin = false; favSet = {}; lastRes = null;
+      quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
+      $('accountModal').hidden = true;
+      renderAuth(); renderFavCount(); renderQuota(); render();
+      toast('已在其他窗口退出登录');
+    }
+  });
   function afterLoginRefresh(fromLogin) {
     restoreSession().then(function () {
       if (currentUser) { logEvent('click', { target: 'login_success' }); }

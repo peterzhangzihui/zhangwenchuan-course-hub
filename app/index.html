@@ -8,7 +8,7 @@
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <link rel="stylesheet" href="style.css?v=16">
 <link rel="stylesheet" href="style2.css?v=16">
-<link rel="stylesheet" href="style3.css?v=16">
+<link rel="stylesheet" href="style3.css?v=17">
 </head>
 <body>
 <!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
@@ -256,7 +256,7 @@
     <p class="modal-desc" id="loginHint">每天可检索 10 次，收藏自动同步。登录只用于记录额度与收藏，不收费、不发消息。</p>
     <div class="login-pane" id="paneWechat">
       <button class="btn-primary wide" id="wechatLoginBtn" type="button">微信扫码登录</button>
-      <p class="modal-note">手机微信扫码确认即可，无需注册。</p>
+      <p class="modal-note">手机微信扫码确认即可，无需注册。登录一次后本浏览器会保持登录，下次打开无需再扫码。</p>
     </div>
     <div class="login-alt">
       <button type="button" class="link-btn" id="emailToggle">使用邮箱验证码登录</button>
@@ -305,6 +305,7 @@
       <button class="ac-gate-link" id="acAdminGate" type="button" hidden>管理员入口</button>
       <button class="btn-outline" id="acLogoutBtn" type="button">退出登录</button>
     </div>
+    <p class="ac-session-tip">登录状态已保存在本浏览器：关闭页面、隔天再打开都无需重新登录。仅当你点「退出登录」、清理浏览器数据，或换设备 / 换浏览器时需要重新登录。</p>
   </div>
 </div>
 
@@ -392,6 +393,6 @@
 <script src="data.js?v=16"></script>
 <script src="search.js?v=16"></script>
 <script src="reviews.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

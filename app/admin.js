@@ -22,8 +22,8 @@
     var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(function () { t.hidden = true; }, 2200); }
-  function showGateMsg(m) { var e = $('gateMsg'); e.textContent = m; e.hidden = false; }
-  function hideGateMsg() { $('gateMsg').hidden = true; }
+  function showGateMsg(m) { var e = $('gateMsg'); e.textContent = m; e.classList.remove('hidden'); e.hidden = false; }
+  function hideGateMsg() { var e = $('gateMsg'); e.classList.add('hidden'); e.textContent = ''; }
 
   /* ---------- 登录 ---------- */
   function gateWechat() {
@@ -53,13 +53,20 @@
     });
   }
   function gateClaim() {
-    var pass = ($('gatePass').value || '').trim();
-    if (!pass) { showGateMsg('请输入管理员验证码'); return; }
+    var inp = $('gatePass'), btn = $('gateClaim');
+    if (btn.disabled) return;
+    var pass = (inp.value || '').replace(/\s+/g, '');
+    if (!pass) { showGateMsg('请输入管理员验证码'); inp.focus(); return; }
+    btn.disabled = true; var oldTxt = btn.textContent; btn.textContent = '验证中…';
+    function done() { btn.disabled = false; btn.textContent = oldTxt; }
     cloud.database.rpc('claim_admin', { p_code: pass }).then(function (r) {
-      if (r.error) { showGateMsg('验证失败：' + (r.error.message || '')); return; }
-      if (!r.data || !r.data.ok) { showGateMsg(r.data && r.data.error === 'bad_code' ? '管理员验证码不正确' : '验证失败，请重试'); return; }
-      hideGateMsg(); showApp();
-    });
+      done();
+      if (r && r.error) { showGateMsg('验证失败：' + (r.error.message || '请稍后重试')); return; }
+      var d = r && r.data;
+      if (d === true || (d && d.ok)) { hideGateMsg(); showApp(); return; }
+      if (d && d.error === 'bad_code') { showGateMsg('管理员验证码不正确（已输入 ' + pass.length + ' 位），请核对后重试'); inp.select(); return; }
+      showGateMsg('验证失败，请重试');
+    }, function () { done(); showGateMsg('网络异常，请稍后重试'); });
   }
   function logout() {
     cloud.auth.signOut().then(function () { location.reload(); });
@@ -322,7 +329,7 @@
     cloud.database.from('app_config').upsert({ key: 'search_quota', value: { limit: v }, updated_at: new Date().toISOString() }).select().then(function (r) {
       if (r.error || !r.data || !r.data.length) { toast('保存失败'); return; }
       cfg.search_quota = { limit: v };
-      var m = $('quotaMsg'); m.textContent = '已保存：每位登录用户每天可检索 ' + v + ' 次'; m.hidden = false;
+      var m = $('quotaMsg'); m.textContent = '已保存：每位登录用户每天可检索 ' + v + ' 次'; m.classList.remove('hidden'); m.hidden = false;
     });
   }
 
@@ -395,6 +402,8 @@
   $('gateSendCode').onclick = gateSendCode;
   $('gateEmailLogin').onclick = gateEmailLogin;
   $('gateClaim').onclick = gateClaim;
+  $('gatePass').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); gateClaim(); } });
+  $('gatePass').addEventListener('input', hideGateMsg);
   $('logoutBtn').onclick = logout;
   Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (b) {
     b.onclick = function () { activateTab(b.getAttribute('data-tab')); };
@@ -409,6 +418,10 @@
   $('pfSave').onclick = saveProfile;
 
   /* ---------- init ---------- */
+  // 多标签页同步：其它窗口退出登录后，本页自动回到门禁
+  window.addEventListener('storage', function (e) {
+    if (e && e.key && e.key.indexOf('workbuddy-cloud.session.') === 0 && !e.newValue) location.reload();
+  });
   if (!cloud) { showGateMsg('云服务组件未加载，请联网后刷新'); }
   else {
     handleCallback().then(boot).then(function () {
