@@ -136,9 +136,12 @@ label.f textarea{min-height:60px}
       <div class="panel">
         <div class="toolbar">
           <h3 style="margin:0">登录用户 <span class="muted" id="userCount"></span></h3>
-          <button class="btn sm" id="userReload" type="button">刷新</button>
+          <div style="display:flex;gap:8px">
+            <button class="btn sm" id="userExport" type="button">导出名单（CSV）</button>
+            <button class="btn sm" id="userReload" type="button">刷新</button>
+          </div>
         </div>
-        <p class="muted" style="margin:0 0 10px">名字取登录账号（邮箱 / 手机）；「今日额度」为已用 / 每日上限，0 点（上海时间）重置；「登录次数」为累计成功登录次数（微信扫码、邮箱验证码各记 1 次，仅打开页面不重复计数）。</p>
+        <p class="muted" style="margin:0 0 10px">名字取登录账号（邮箱 / 手机）；「今日额度」为已用 / 每日上限，0 点（上海时间）重置；「登录次数」为累计成功登录次数（微信扫码、邮箱验证码各记 1 次，仅打开页面不重复计数）。操作：重置今日 = 清零今天的已用次数；加今日额度 = 仅今天额外加次、明天自动失效；封禁 = 该账号不能再检索，可随时解封。</p>
         <div id="userTable"></div>
       </div>
       <div class="panel">
@@ -154,7 +157,7 @@ label.f textarea{min-height:60px}
           <h3 style="margin:0">课程管理 <span class="muted" id="courseCount"></span></h3>
           <input id="courseSearch" class="search-inp" placeholder="搜索课程名 / 领域 / 行业">
         </div>
-        <p class="muted" style="margin:0 0 10px">修改、隐藏（删除）会实时同步到前台（写入 course_overrides）；「恢复原始」可清除覆盖。入口开关与管理员验证码在「入口与额度」页。</p>
+        <p class="muted" style="margin:0 0 10px">这里只改「前台展示」：不碰你电脑上的 Word 源文件。编辑/隐藏会写入云端覆盖表（course_overrides），访客刷新前台后生效；「恢复默认」= 清除该课程的全部编辑与隐藏标记，回到课程库原始内容。大纲正文不可改（需回源 Word 重新入库）。</p>
         <div id="courseTable" style="max-height:620px;overflow:auto"></div>
       </div>
     </section>
@@ -174,7 +177,7 @@ label.f textarea{min-height:60px}
       </div>
       <div class="panel">
         <h3>管理员验证码</h3>
-        <p class="muted" style="margin:0 0 10px">用于首次认领管理员身份（门禁页第二步）。修改后下次认领请使用新验证码。</p>
+        <p class="muted" style="margin:0 0 10px">用于认领管理员身份（登录后进入后台的第二步验证）。修改后下次认领请使用新验证码。</p>
         <div class="grid2">
           <label class="f">当前验证码<input id="pwOld" type="password" autocomplete="off"></label>
           <label class="f">新验证码（6–32 位）<input id="pwNew" type="password" autocomplete="off"></label>
@@ -228,7 +231,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=19"></script>
+<script src="admin.js?v=20"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>

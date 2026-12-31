@@ -253,22 +253,30 @@
     $('userCount').textContent = '共 ' + list.length + ' 人';
     if (usersInfo.error) $('userTable').innerHTML = '<p class="muted">加载用户列表失败：' + esc(usersInfo.error) + '</p>';
     else if (!list.length) $('userTable').innerHTML = '<p class="muted">暂无登录用户（用户首次登录后自动建档）</p>';
-    else $('userTable').innerHTML = '<table><thead><tr><th>用户</th><th>今日额度</th><th>剩余</th><th>登录次数</th><th>最近登录</th><th>最近活跃</th><th>收藏</th><th>角色</th></tr></thead><tbody>' +
+    else $('userTable').innerHTML = '<table><thead><tr><th>用户</th><th>今日额度</th><th>剩余</th><th>登录次数</th><th>最近登录</th><th>最近活跃</th><th>收藏</th><th>角色</th><th>操作</th></tr></thead><tbody>' +
       list.map(function (u) {
         var name = u.label || u.email || u.phone || u.name || '—';
         var sub = '';
         if (u.name && u.name !== name) sub = '昵称：' + u.name;
         else if (u.email && u.email !== name) sub = u.email;
         var id = u.owner_id || '';
-        return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + '</td>' +
-          '<td>' + (u.used_today || 0) + ' / ' + L + '</td>' +
-          '<td>' + (u.remaining != null ? u.remaining : Math.max(L - (u.used_today || 0), 0)) + '</td>' +
+        return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + (u.banned ? ' <span class="pill hide">已封禁</span>' : '') + '</td>' +
+          '<td>' + (u.used_today || 0) + ' / ' + (u.limit != null ? u.limit : L) + (u.bonus_today ? '<br><span class="muted">含今日临时 +' + u.bonus_today + '</span>' : '') + '</td>' +
+          '<td>' + (u.remaining != null ? u.remaining : Math.max((u.limit != null ? u.limit : L) - (u.used_today || 0), 0)) + '</td>' +
           '<td>' + (u.login_count || 0) + '</td>' +
           '<td style="white-space:nowrap">' + (fmtTime(u.last_login_at) || '—') + '</td>' +
           '<td style="white-space:nowrap">' + (fmtTime(u.last_seen_at) || '—') + '</td>' +
           '<td>' + (u.favorites || 0) + '</td>' +
-          '<td>' + (u.is_admin ? '<span class="pill contacted">管理员</span>' : '<span class="pill done">普通用户</span>') + '</td></tr>';
+          '<td>' + (u.is_admin ? '<span class="pill contacted">管理员</span>' : '<span class="pill done">普通用户</span>') + '</td>' +
+          '<td><div class="row-actions">' +
+            '<button class="btn sm" data-uact="reset" data-u="' + esc(id) + '">重置今日</button>' +
+            '<button class="btn sm" data-uact="grant" data-u="' + esc(id) + '">加今日额度</button>' +
+            '<button class="btn sm ' + (u.banned ? '' : 'danger') + '" data-uact="' + (u.banned ? 'unban' : 'ban') + '" data-u="' + esc(id) + '">' + (u.banned ? '解封' : '封禁') + '</button>' +
+          '</div></td></tr>';
       }).join('') + '</tbody></table>';
+    Array.prototype.forEach.call($('userTable').querySelectorAll('button[data-uact]'), function (b) {
+      b.onclick = function () { userAction(b.getAttribute('data-uact'), b.getAttribute('data-u')); };
+    });
 
     $('visitorCount').textContent = '共 ' + vlist.length + ' 个匿名代号 · 今日 ' + todayVisitors + ' 个';
     if (!vlist.length) $('visitorTable').innerHTML = '<p class="muted">暂无未登录访客记录</p>';
@@ -276,6 +284,48 @@
       vlist.slice(0, 150).map(function (v) {
         return '<tr><td>' + esc(v.sid) + '</td><td>' + v.n + '</td><td>' + v.today + '</td><td style="white-space:nowrap">' + fmtTime(v.last) + '</td><td style="white-space:nowrap">' + fmtTime(v.first) + '</td></tr>';
       }).join('') + '</tbody></table>';
+  }
+
+  function userAction(act, owner) {
+    if (!owner) return;
+    var value = 0;
+    if (act === 'reset') {
+      if (!confirm('把该用户「今天」的已用检索次数清零？只清今天记录，不改每日上限。')) return;
+    } else if (act === 'grant') {
+      var inp = prompt('给该用户「今天」额外增加几次检索额度（0–200，明天自动失效）？', '10');
+      if (inp === null) return;
+      value = parseInt(inp, 10);
+      if (isNaN(value) || value < 0 || value > 200) { toast('请输入 0–200 的整数'); return; }
+    } else if (act === 'ban') {
+      if (!confirm('封禁该账号？封禁后该用户无法检索（剩余额度显示为 0，界面提示已受限），可随时解封。')) return;
+    } else if (act === 'unban') {
+      if (!confirm('解除该账号的封禁？')) return;
+    }
+    cloud.database.rpc('admin_user_action', { p_action: act, p_owner: owner, p_value: value }).then(function (r) {
+      if (r.error) { toast('操作失败：' + (r.error.message || '请稍后重试')); return; }
+      var d = r.data || {};
+      if (!d.ok) { toast(d.error === 'not_admin' ? '无管理员权限' : '操作失败：' + (d.error || '')); return; }
+      toast(act === 'reset' ? '已重置该用户今日用量' : act === 'grant' ? ('今日额外额度已设为 ' + value + ' 次') : act === 'ban' ? '已封禁' : '已解封');
+      loadData().then(renderUsers);
+    }, function () { toast('网络异常，请重试'); });
+  }
+  function exportUsers() {
+    var list = usersInfo.users || [];
+    if (!list.length) { toast('暂无登录用户可导出'); return; }
+    var head = ['用户账号', '邮箱', '手机', '昵称', '今日已用', '今日上限', '今日临时加额', '今日剩余', '登录次数', '最近登录', '最近活跃', '收藏数', '角色', '状态'];
+    function cell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+    function t(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d.getTime()) ? String(iso) : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+    var rows = [head.map(cell).join(',')];
+    list.forEach(function (u) {
+      rows.push([u.label || u.email || u.phone || u.name || '', u.email || '', u.phone || '', u.name || '', u.used_today || 0, u.limit != null ? u.limit : (usersInfo.limit || 0), u.bonus_today || 0, u.remaining != null ? u.remaining : '', u.login_count || 0, t(u.last_login_at), t(u.last_seen_at), u.favorites || 0, u.is_admin ? '管理员' : '普通用户', u.banned ? '已封禁' : '正常'].map(cell).join(','));
+    });
+    var blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '课程库用户名单_' + todayStr().replace(/-/g, '') + '.csv';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 800);
+    toast('已导出 ' + list.length + ' 位登录用户');
   }
 
   /* ---------- 课程管理 ---------- */
@@ -302,8 +352,8 @@
           '<td>' + esc((m.durs || []).join('/')) + '</td><td>' + esc(m.domain) + '</td><td>' + esc((m.industries || []).join('·')) + '</td><td>' + esc((m.roles || []).slice(0, 3).join('·')) + '</td>' +
           '<td>' + tag + '</td><td><div class="row-actions">' +
           '<button class="btn sm" data-act="edit" data-no="' + c.no + '">编辑</button>' +
-          '<button class="btn sm ' + (o.hidden ? '' : 'danger') + '" data-act="' + (o.hidden ? 'show' : 'hide') + '" data-no="' + c.no + '">' + (o.hidden ? '恢复显示' : '删除') + '</button>' +
-          '<button class="btn sm" data-act="reset" data-no="' + c.no + '">恢复原始</button></div></td></tr>';
+          '<button class="btn sm ' + (o.hidden ? '' : 'danger') + '" data-act="' + (o.hidden ? 'show' : 'hide') + '" data-no="' + c.no + '">' + (o.hidden ? '取消隐藏' : '隐藏') + '</button>' +
+          '<button class="btn sm" data-act="reset" data-no="' + c.no + '">恢复默认</button></div></td></tr>';
       }).join('') + '</tbody></table>';
     Array.prototype.forEach.call($('courseTable').querySelectorAll('button[data-act]'), function (b) {
       b.onclick = function () { courseAction(b.getAttribute('data-act'), parseInt(b.getAttribute('data-no'), 10)); };
@@ -321,15 +371,15 @@
   }
   function courseAction(act, no) {
     if (act === 'hide') {
-      if (!confirm('确定隐藏（删除）No.' + no + '？前台会立即不再显示，可随时「恢复显示」。')) return;
+      if (!confirm('隐藏 No.' + no + '？隐藏后前台列表与搜索结果不再显示该课程，原始数据不删除，可随时「取消隐藏」。')) return;
       saveOverride(no, null, true).then(function (ok) { if (ok) { toast('已隐藏'); renderCourses(); } });
     } else if (act === 'show') {
-      saveOverride(no, null, false).then(function (ok) { if (ok) { toast('已恢复显示'); renderCourses(); } });
+      saveOverride(no, null, false).then(function (ok) { if (ok) { toast('已取消隐藏'); renderCourses(); } });
     } else if (act === 'reset') {
-      if (!confirm('清除对 No.' + no + ' 的所有修改与隐藏状态？')) return;
+      if (!confirm('恢复默认：清除 No.' + no + ' 的全部编辑内容并取消隐藏，前台恢复为课程库原始内容？')) return;
       cloud.database.from('course_overrides').delete().eq('course_no', no).then(function (r) {
         if (r.error) { toast('操作失败'); return; }
-        delete overrides[no]; toast('已恢复原始'); renderCourses();
+        delete overrides[no]; toast('已恢复默认'); renderCourses();
       });
     } else if (act === 'edit') {
       openEdit(no);
@@ -475,6 +525,7 @@
   $('leadFilter').onchange = renderLeads;
   $('leadReload').onclick = function () { loadData().then(function () { renderAll(); toast('已刷新'); }); };
   if ($('userReload')) $('userReload').onclick = function () { loadData().then(function () { renderUsers(); toast('已刷新'); }); };
+  if ($('userExport')) $('userExport').onclick = exportUsers;
   $('courseSearch').oninput = renderCourses;
   $('editCancel').onclick = function () { $('editModal').hidden = true; };
   $('editSave').onclick = saveEdit;

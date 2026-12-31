@@ -412,7 +412,10 @@
       return;
     }
     var rem = Math.max(0, quota.remaining);
-    if (rem <= 0) {
+    if (quota.banned) {
+      b.className = 'quota out';
+      b.innerHTML = '账号检索权限已受限 · 请联系讲师';
+    } else if (rem <= 0) {
       b.className = 'quota out';
       b.innerHTML = '今日检索余额 <b>0</b> / ' + quota.limit + ' 次 · 明天 0 点恢复';
     } else {
@@ -565,6 +568,7 @@
       if (!d.allowed) {
         updateQuota(d);
         if (d.error === 'login_required') { currentUser = null; renderAuth(); openLogin('请先登录'); return; }
+        if (d.error === 'banned') { quota.banned = true; quota.remaining = 0; renderQuota(); toast('账号检索权限已被限制，请联系讲师'); return; }
         openQuotaBlocked(); return;
       }
       updateQuota(d);
