@@ -57,7 +57,6 @@
     { k: '政务 / 公共', test: function (r) { return /政务人员|工会干部/.test(r); } },
     { k: '大学生', test: function (r) { return /在校大学生/.test(r); } }
   ];
-  var RECOMMEND = [1, 2, 3, 4];
   var VIEW_KEY = 'zbc_view_v1';
   var LOCAL_QUOTA_KEY = 'zbc_quota_v1';
 
@@ -593,9 +592,15 @@
   function doSearch(q) {
     state.q = q; state.page = 1;
     $('q').value = q;
-    var res = CourseSearch.search(q, idx, { limit: 12 });
+    // 规则：只取超过阈值的前 5 门；全都没过阈值时 search() 返回最相关的前 3 门并标 weak
+    var res = CourseSearch.search(q, idx, { limit: 5 });
     lastMap = {};
-    lastRes = { q: q, list: res.map(function (r) { lastMap[r.c.no] = r; return byId[r.c.id]; }).filter(Boolean) };
+    lastRes = {
+      q: q,
+      list: res.map(function (r) { lastMap[r.c.no] = r; return byId[r.c.id]; }).filter(Boolean),
+      weak: !!res.weak,
+      above: res.above || 0
+    };
     render();
   }
 
@@ -609,17 +614,18 @@
     var list = currentList();
     var total = list.length;
     var hasFilter = !!(state.domain || state.aud || state.ind || state.dur);
-    // 0 门时用推荐课兜底：必须让标题/副标题/空态与下方列表口径一致
-    var recNos = RECOMMEND.filter(function (no) { return byNo[no]; });
-    var suggest = total === 0 && !!q && !hasFilter && !state.favOnly && recNos.length > 0;
+    var weak = !!(lastRes && lastRes.weak);          // 全部低于阈值，列表是「仅供参考」的弱结果
+    var above = (lastRes && lastRes.above) || 0;     // 达到阈值的总数（截断前）
     var title = $('resultsTitle'), sub = $('resultsSub');
     if (q) {
-      if (total) {
-        title.innerHTML = '为「' + esc(q) + '」找到 <b>' + list.length + '</b> 门相关课程';
-        sub.textContent = '按匹配度排序' + (hasFilter ? ' · 已按所选条件筛选' : '');
-      } else if (suggest) {
-        title.innerHTML = '为「' + esc(q) + '」没有找到直接匹配的课程';
-        sub.textContent = '以下是为你推荐的 ' + recNos.length + ' 门课程 · 换个说法再检索试试';
+      if (total && weak) {
+        title.innerHTML = '为「' + esc(q) + '」没有找到完全匹配的课程';
+        sub.textContent = '以下 ' + total + ' 门与你的描述最相关，仅供参考 · 建议换个说法，或补充行业、培训对象';
+      } else if (total) {
+        title.innerHTML = '为「' + esc(q) + '」找到 <b>' + total + '</b> 门相关课程';
+        sub.textContent = '按匹配度从高到低排序'
+          + (above > total ? ' · 达到阈值共 ' + above + ' 门，展示前 ' + total + ' 门' : '')
+          + (hasFilter ? ' · 已按所选条件筛选' : '');
       } else {
         title.innerHTML = '为「' + esc(q) + '」找到 <b>0</b> 门相关课程';
         sub.textContent = '';
@@ -643,22 +649,15 @@
 
     var box = $('cards'), tbody = $('tbody');
     box.innerHTML = ''; tbody.innerHTML = '';
-    // 有推荐兜底时不显示「没有找到匹配的课程」空态，避免和推荐列表同时出现在页面上
-    $('empty').hidden = total > 0 || suggest;
+    $('empty').hidden = total > 0;
     $('cards').hidden = (state.view !== 'card');
     $('tableWrap').hidden = (state.view !== 'table');
     $('pager').hidden = total <= PAGE_SIZE;
 
-    if (!total) {
-      if (suggest) {
-        recNos.forEach(function (no) { box.appendChild(cardEl(byNo[no], null)); });
-        recNos.forEach(function (no) { tbody.appendChild(rowEl(byNo[no])); });
-      }
-      return;
-    }
+    if (!total) return;
     pageList.forEach(function (c) {
       if (state.view === 'card') box.appendChild(cardEl(c, lastMap[c.no] || null));
-      else tbody.appendChild(rowEl(c));
+      else tbody.appendChild(rowEl(c, lastMap[c.no] || null));
     });
     renderPager(pages, total);
   }
@@ -695,24 +694,56 @@
     });
   }
 
-  function matchText(res) {
-    if (!res) return '';
-    var ms = (res.notes || []).slice();
-    if (!ms.length) {
-      if (res.hitCore && res.hitCore.length) ms.push('主题 / 关键词相关');
-      if (res.hitMeta && res.hitMeta.length) ms.push('培训对象 / 目标相关');
-      if (res.hitBody && res.hitBody.length) ms.push('课程大纲涉及');
-      if (!ms.length) ms.push('相关课程');
+  /* ===== 匹配依据的可读化 ===== */
+  // 命中词是 bigram（制造/造业/中高/高层…），按查询原文把相邻命中的 bigram 合并回完整词（制造业、中高层）
+  var WHY_NOISE = { '行业': 1, '时间': 1, '内容': 1, '问题': 1, '方法': 1, '工作': 1, '业务': 1, '方面': 1, '相关': 1, '多少': 1 };
+  function mergeHits(toks, q) {
+    var out = [];
+    if (!toks || !toks.length) return out;
+    var qn = String(q || '').toLowerCase();
+    var re = /[\u4e00-\u9fa5]+|[a-z][a-z0-9+#.]*|\d+(?:\.\d+)?/g, m;
+    while ((m = re.exec(qn))) {
+      var seg = m[0];
+      if (!/^[\u4e00-\u9fa5]/.test(seg)) {
+        if (toks.indexOf(seg) >= 0) { var w0 = seg === 'ai' ? 'AI' : seg; if (out.indexOf(w0) < 0) out.push(w0); }
+        continue;
+      }
+      if (seg.length === 1) { if (toks.indexOf(seg) >= 0 && out.indexOf(seg) < 0) out.push(seg); continue; }
+      var i = 0;
+      while (i < seg.length - 1) {
+        if (toks.indexOf(seg.substr(i, 2)) < 0) { i++; continue; }
+        var j = i + 2;
+        while (j < seg.length && toks.indexOf(seg.substr(j - 1, 2)) >= 0) j++;
+        var w = seg.slice(i, j);
+        if (!WHY_NOISE[w] && out.indexOf(w) < 0) out.push(w);
+        i = j;
+      }
     }
-    return ms.join(' · ');
+    return out;
+  }
+  function whyText(res, q) {
+    if (!res) return '';
+    var parts = [];
+    (res.notes || []).forEach(function (n) {
+      if (parts.length < 2 && n.indexOf('关键词：') !== 0) parts.push(n);   // 关键词与主题命中重复，交给主题命中展示
+    });
+    var core = mergeHits(res.hitCore, q), meta = mergeHits(res.hitMeta, q), body = mergeHits(res.hitBody, q);
+    if (core.length) parts.push('主题命中「' + core.slice(0, 3).join('、') + '」');
+    if (meta.length) parts.push('对象命中「' + meta.slice(0, 2).join('、') + '」');
+    if (body.length) parts.push('大纲提到「' + body.slice(0, 2).join('、') + '」');
+    if (!parts.length) parts.push('与课程关键词或大纲内容部分重合');
+    return parts.join(' · ');
   }
   function cardEl(c, res) {
     var el = document.createElement('article');
     el.className = 'card'; el.tabIndex = 0;
     var kw = (c.keywords || []).slice(0, 5).map(function (k) { return '<span>' + esc(k) + '</span>'; }).join('');
-    var matchHtml = res ? '<div class="match"><span><b>匹配</b>　' + esc(matchText(res)) + '</span></div>' : '';
+    var weak = !!(res && res.weak);
+    var qNow = lastRes && lastRes.q;
+    var matchHtml = res ? '<div class="match' + (weak ? ' weak' : '') + '"><span><b>' + (weak ? '参考依据' : '匹配依据') + '</b>　' + esc(whyText(res, qNow)) + '</span></div>' : '';
     el.innerHTML =
       '<div class="card-top">' +
+        (weak ? '<span class="badge weak">仅供参考</span>' : '') +
         '<span class="badge dur">' + esc(joinDurs(c)) + '</span>' +
         (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '') +
         '<span class="badge dom">' + esc(c.domain) + '</span>' +
@@ -727,18 +758,21 @@
     el.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCourse(c.no); } };
     return el;
   }
-  function rowEl(c) {
+  function rowEl(c, res) {
     var tr = document.createElement('tr');
+    if (res && res.weak) tr.className = 'row-weak';
     tr.tabIndex = 0;
+    var why = res ? whyText(res, lastRes && lastRes.q) : '';
     tr.innerHTML =
       '<td class="c-no">' + c.no + '</td>' +
-      '<td class="c-name"><span class="t-title">' + esc(c.title) + (isFav(c.no) ? ' <span class="fav-mark">★</span>' : '') + '</span>' +
+      '<td class="c-name"><span class="t-title">' + (res && res.weak ? '<span class="badge weak">仅供参考</span> ' : '') + esc(c.title) + (isFav(c.no) ? ' <span class="fav-mark">★</span>' : '') + '</span>' +
         (c.subtitle ? '<span class="t-sub">' + esc(c.subtitle) + '</span>' : '') + '</td>' +
       '<td class="c-dur"><span class="badge dur">' + esc(joinDurs(c)) + '</span></td>' +
       '<td class="c-dom">' + esc(c.domain) + '</td>' +
       '<td class="c-ind">' + esc((c.industries || []).slice(0, 2).join(' · ')) + '</td>' +
       '<td class="c-aud">' + esc((c.roles || []).slice(0, 3).join(' · ')) + '</td>' +
-      '<td class="c-tag">' + (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '<span class="t-none">—</span>') + '</td>';
+      '<td class="c-tag">' + (c.tag ? '<span class="badge tag">' + esc(c.tag) + '</span>' : '<span class="t-none">—</span>') + '</td>' +
+      '<td class="c-why">' + (why ? '<span class="why-txt" title="' + esc(why) + '">' + esc(why) + '</span>' : '<span class="t-none">—</span>') + '</td>';
     tr.onclick = function () { openCourse(c.no); };
     tr.onkeydown = function (e) { if (e.key === 'Enter') openCourse(c.no); };
     return tr;

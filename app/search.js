@@ -182,7 +182,7 @@
     if (!q0) return [];
     if (q0.replace(/[^a-z0-9\u4e00-\u9fa5]/g, '').length < 2) return []; // 单字符不检索
     var qClean = stripStop(q0);
-    if (!qClean) qClean = q0;
+    if (!qClean) return [];   // 全是停用词（的/了吗/呢 等）→ 不检索，避免弱兜底给出噪声结果
     var baseToks = tokens(qClean);
     if (!baseToks.length) baseToks = tokens(q0);
 
@@ -202,7 +202,7 @@
 
     var hint = hintsOf(q0);
     var raw = idx.docs.map(function (d) {
-      var s = 0, maxS = 0, hits = [], hitCore = [], hitMeta = [], hitBody = [], hitN = 0;
+      var s = 0, maxS = 0, hits = [], hitCore = [], hitMeta = [], hitBody = [];
       var seen = {};
       baseToks.forEach(function (t) {
         if (seen[t]) return; seen[t] = 1;
@@ -211,7 +211,6 @@
         if (d.meta[t] && best < 0.62) { best = 0.62; where = 'meta'; }
         if (d.body[t] && best < 0.28) { best = 0.28; where = 'body'; }
         s += w * best; maxS += w;
-        if (where) hitN++;
         if (where === 'core') hitCore.push(t); else if (where === 'meta') hitMeta.push(t); else if (where === 'body') hitBody.push(t);
       });
       extToks.forEach(function (t) {
@@ -236,20 +235,22 @@
       if (kwHit.length) { bonus += Math.min(0.15, 0.05 * kwHit.length); notes.push('关键词：' + kwHit.slice(0, 3).join('、')); }
 
       var total = base + bonus;
-      return { c: d.c, score: total, base: base, bonus: bonus, notes: notes, hitCore: hitCore, hitMeta: hitMeta, hitBody: hitBody, hitN: hitN, q: { core: d.coreStr, meta: d.metaStr } };
+      return { c: d.c, score: total, base: base, bonus: bonus, notes: notes, hitCore: hitCore, hitMeta: hitMeta, hitBody: hitBody, q: { core: d.coreStr, meta: d.metaStr } };
     });
     raw.sort(function (a, b) { return b.score - a.score; });
     var thr = (opt.threshold != null ? opt.threshold : 0.16);
     var list = raw.filter(function (x) { return x.score >= thr; });
-    if (!list.length) {
-      // 长句兜底：查询里未命中的词会稀释分母（score = 命中权重 / 全部查询词权重），
-      // 命中≥2 个查询词且至少 1 个命中主题/关键词的课程，即使分数没过阈值也保留
-      list = raw.filter(function (x) { return x.hitN >= 2 && x.hitCore.length >= 1 && x.score >= 0.09; });
+    var above = list.length, weak = false;
+    if (!list.length && opt.fallback !== false) {
+      // 没有任何课程达到阈值：给最相关的前 3 门（按分数从高到低），并逐项标 weak 供页面区分「参考结果」
+      list = raw.filter(function (x) { return x.score > 0; }).slice(0, 3);
+      for (var wi = 0; wi < list.length; wi++) list[wi].weak = true;
+      weak = list.length > 0;
     }
     if (!list.length) return [];
-    var top = list[0].score;
-    list = list.filter(function (x, i) { return i < 3 || x.score >= top * 0.55; });
     if (opt.limit) list = list.slice(0, opt.limit);
+    list.above = above;   // 达到阈值的课程总数（未截断前）
+    list.weak = weak;     // true = 全部低于阈值，列表是「仅供参考」的弱结果
     return list;
   }
 

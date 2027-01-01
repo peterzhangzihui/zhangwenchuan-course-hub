@@ -140,3 +140,14 @@ main{padding-top:0}
 .ac-session-tip{margin:4px 0 0;font-size:12px;line-height:1.6;color:var(--ink-3);text-align:center}
 
 @media (max-width:760px){.site-header.compact .brand-text small{display:none}}
+
+/* ===== 检索结果：匹配依据列 & 弱结果（仅供参考）标识 ===== */
+.badge.weak{background:#fff4e0;color:#9a5b00;border:1px solid #f2d49a;font-weight:700}
+.course-table{min-width:1080px}
+.c-why{width:190px;font-size:12px;color:var(--ink-2);line-height:1.5}
+.c-why .why-txt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+tr.row-weak td{background:#fffbf3}
+tr.row-weak:hover td{background:#fff4e4}
+tr.row-weak .c-name .t-title .badge.weak{margin-right:4px;font-size:11px;padding:3px 7px}
+.card .match.weak{background:#fff8ec;border-color:#f0d39a;color:#8a5a00}
+.card .match{line-height:1.55}
