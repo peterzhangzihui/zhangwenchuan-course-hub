@@ -592,8 +592,8 @@
   function doSearch(q) {
     state.q = q; state.page = 1;
     $('q').value = q;
-    // 规则：只取超过阈值的前 5 门；全都没过阈值时 search() 返回最相关的前 3 门并标 weak
-    var res = CourseSearch.search(q, idx, { limit: 5 });
+    // 规则：超过阈值的全部呈现（不截断）；全都没过阈值时 search() 返回最相关的前 3 门并标 weak
+    var res = CourseSearch.search(q, idx, {});
     lastMap = {};
     lastRes = {
       q: q,
@@ -615,17 +615,14 @@
     var total = list.length;
     var hasFilter = !!(state.domain || state.aud || state.ind || state.dur);
     var weak = !!(lastRes && lastRes.weak);          // 全部低于阈值，列表是「仅供参考」的弱结果
-    var above = (lastRes && lastRes.above) || 0;     // 达到阈值的总数（截断前）
     var title = $('resultsTitle'), sub = $('resultsSub');
     if (q) {
       if (total && weak) {
-        title.innerHTML = '为「' + esc(q) + '」没有找到完全匹配的课程';
-        sub.textContent = '以下 ' + total + ' 门与你的描述最相关，仅供参考 · 建议换个说法，或补充行业、培训对象';
+        title.innerHTML = '为「' + esc(q) + '」没有找到特别相关的课程';
+        sub.textContent = '以下 ' + total + ' 门是为你推荐的最相关课程，仅供参考 · 建议换个说法，或补充行业、培训对象';
       } else if (total) {
         title.innerHTML = '为「' + esc(q) + '」找到 <b>' + total + '</b> 门相关课程';
-        sub.textContent = '按匹配度从高到低排序'
-          + (above > total ? ' · 达到阈值共 ' + above + ' 门，展示前 ' + total + ' 门' : '')
-          + (hasFilter ? ' · 已按所选条件筛选' : '');
+        sub.textContent = '按匹配度从高到低排序' + (hasFilter ? ' · 已按所选条件筛选' : '');
       } else {
         title.innerHTML = '为「' + esc(q) + '」找到 <b>0</b> 门相关课程';
         sub.textContent = '';

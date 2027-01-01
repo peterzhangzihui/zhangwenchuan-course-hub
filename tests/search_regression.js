@@ -88,17 +88,20 @@ const bodyHit = CS.search('现场投票 如果明天只能让AI先帮人社经�
 ok(bodyHit.length > 0 && bodyHit[0].hitBody.length >= 3, '仅出现在大纲正文的语句能命中并标记正文命中（hitBody=' + (bodyHit[0] ? bodyHit[0].hitBody.length : 0) + '）');
 
 
-console.log('\n== 5. 展示规则：超阈值前 5 / 全不过阈值时最相关前 3（weak） ==');
-const r5 = CS.search('销售团队怎么用AI找客户', idx, { limit: 5 });
-ok(r5.length === 5 && r5.above > 5 && r5.weak === false, '超阈值多于 5 门时只返回前 5（above=' + r5.above + '）');
-ok(r5.every(x => x.score >= 0.16), '前 5 门全都在阈值以上');
+console.log('\n== 5. 展示规则：超阈值全部呈现 / 全不过阈值时最相关前 3（weak） ==');
+const r5 = CS.search('销售团队怎么用AI找客户', idx, {});
+ok(r5.length === r5.above && r5.above > 5 && r5.weak === false, '过阈值时不截断，全部返回（above=' + r5.above + '，返回 ' + r5.length + '）');
+ok(r5.every(x => x.score >= 0.16), '返回结果全部在阈值以上');
 ok(r5.every((x, i) => i === 0 || r5[i - 1].score >= x.score), '结果按分数从高到低排序');
-const rw = CS.search('量子力学投资指南', idx, { limit: 5 });
+const rw = CS.search('量子力学投资指南', idx, {});
 ok(rw.length === 3 && rw.weak === true, '全部低于阈值时返回最相关前 3 门并标 weak');
 ok(rw.every(x => x.weak === true && x.score < 0.16), '弱结果每项都带 weak 标记且分数低于阈值');
 ok(rw.every((x, i) => i === 0 || rw[i - 1].score >= x.score), '弱结果也按分数从高到低排序');
-const rn = CS.search('的了吗呢', idx, { limit: 5 });
+const rn = CS.search('的了吗呢', idx, {});
 ok(rn.length === 0 && !rn.weak, '纯停用词不触发弱兜底（仍返回空）');
+const appQ = fs.readFileSync(path.join(ROOT, 'app', 'app.js'), 'utf8');
+ok(!/CourseSearch\.search\(q,\s*idx,\s*\{\s*limit/.test(appSrc), '生产代码调用检索时不传 limit（避免只显示前 N 门）');
+ok(/没有找到特别相关/.test(appQ) && /推荐的最相关课程/.test(appQ), '全不过阈值时页面明确告知并说明是推荐');
 
 console.log('\n结果：' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);
