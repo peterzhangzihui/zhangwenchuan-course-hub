@@ -607,11 +607,23 @@
   function render() {
     var q = state.q.trim();
     var list = currentList();
+    var total = list.length;
     var hasFilter = !!(state.domain || state.aud || state.ind || state.dur);
+    // 0 门时用推荐课兜底：必须让标题/副标题/空态与下方列表口径一致
+    var recNos = RECOMMEND.filter(function (no) { return byNo[no]; });
+    var suggest = total === 0 && !!q && !hasFilter && !state.favOnly && recNos.length > 0;
     var title = $('resultsTitle'), sub = $('resultsSub');
     if (q) {
-      title.innerHTML = '为「' + esc(q) + '」找到 <b>' + list.length + '</b> 门相关课程';
-      sub.textContent = list.length ? '按匹配度排序' + (hasFilter ? ' · 已按所选条件筛选' : '') : '';
+      if (total) {
+        title.innerHTML = '为「' + esc(q) + '」找到 <b>' + list.length + '</b> 门相关课程';
+        sub.textContent = '按匹配度排序' + (hasFilter ? ' · 已按所选条件筛选' : '');
+      } else if (suggest) {
+        title.innerHTML = '为「' + esc(q) + '」没有找到直接匹配的课程';
+        sub.textContent = '以下是为你推荐的 ' + recNos.length + ' 门课程 · 换个说法再检索试试';
+      } else {
+        title.innerHTML = '为「' + esc(q) + '」找到 <b>0</b> 门相关课程';
+        sub.textContent = '';
+      }
     } else if (state.favOnly) {
       title.innerHTML = '我的收藏：<b>' + list.length + '</b> 门';
       sub.textContent = currentUser ? '已与账号同步，换设备登录也能看到' : '登录后收藏可跨设备同步';
@@ -623,7 +635,6 @@
       sub.textContent = '共 ' + DATA.meta.total + ' 门对外课程 · 更新于 ' + DATA.meta.generated;
     }
 
-    var total = list.length;
     var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     if (state.page > pages) state.page = pages;
     if (state.page < 1) state.page = 1;
@@ -632,15 +643,16 @@
 
     var box = $('cards'), tbody = $('tbody');
     box.innerHTML = ''; tbody.innerHTML = '';
-    $('empty').hidden = total > 0;
+    // 有推荐兜底时不显示「没有找到匹配的课程」空态，避免和推荐列表同时出现在页面上
+    $('empty').hidden = total > 0 || suggest;
     $('cards').hidden = (state.view !== 'card');
     $('tableWrap').hidden = (state.view !== 'table');
     $('pager').hidden = total <= PAGE_SIZE;
 
     if (!total) {
-      if (q && !hasFilter && !state.favOnly) {
-        RECOMMEND.forEach(function (no) { if (byNo[no]) box.appendChild(cardEl(byNo[no], null)); });
-        RECOMMEND.forEach(function (no) { if (byNo[no]) tbody.appendChild(rowEl(byNo[no])); });
+      if (suggest) {
+        recNos.forEach(function (no) { box.appendChild(cardEl(byNo[no], null)); });
+        recNos.forEach(function (no) { tbody.appendChild(rowEl(byNo[no])); });
       }
       return;
     }

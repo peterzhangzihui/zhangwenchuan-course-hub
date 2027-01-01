@@ -96,7 +96,7 @@
   };
 
   // 停用词（从查询中剔除，避免噪音 bigram）
-  var STOP = ['我们', '你们', '他们', '公司', '企业', '部门', '团队', '想要', '希望', '需要', '请问', '有没有', '推荐', '适合', '比较', '最好', '应该', '选择', '了解', '看看', '一下', '方面', '相关', '哪些', '什么', '怎么', '如何', '一个', '可以', '能够', '以及', '对于', '关于', '通过', '进行', '老师', '讲师', '张闻川', '张博士', '课程', '培训', '课纲', '大纲', '内容', '安排', '学习', '或者', '还是', '如果', '因为', '所以', '但是', '而且', '然后', '这个', '那个', '这门', '哪门', '哪种', '讲什么', '讲', '上课', '参加', '报名', '咨询', '机构', '学员', '人员', '岗位', '职位', '想学', '学', '想听', '听', '想要', '要', '想', '找', '找找', '的', '了', '和', '与', '或', '在', '是', '有', '对', '把', '被', '给', '帮', '让', '这', '那', '个', '门', '种', '类', '吗', '呢', '吧', '啊', '上', '能', '会', '做', '用', '很', '都', '也', '就', '还', '我', '你', '他', '她', '它', '们', '多', '少', '大', '小'];
+  var STOP = ['我们', '你们', '他们', '公司', '企业', '部门', '团队', '想要', '希望', '需要', '请问', '有没有', '推荐', '适合', '比较', '最好', '应该', '选择', '了解', '看看', '一下', '方面', '相关', '哪些', '什么', '怎么', '如何', '一个', '可以', '能够', '以及', '对于', '关于', '通过', '进行', '老师', '讲师', '张闻川', '张博士', '课程', '培训', '课纲', '大纲', '内容', '安排', '学习', '或者', '还是', '如果', '因为', '所以', '但是', '而且', '然后', '这个', '那个', '这门', '哪门', '哪种', '讲什么', '讲', '上课', '参加', '报名', '咨询', '机构', '学员', '人员', '岗位', '职位', '想学', '学', '想听', '听', '想要', '要', '想', '找', '找找', '的', '了', '和', '与', '或', '在', '是', '有', '对', '把', '被', '给', '帮', '让', '这', '那', '个', '门', '种', '类', '吗', '呢', '吧', '啊', '上', '能', '会', '做', '用', '很', '都', '也', '就', '还', '我', '你', '他', '她', '它', '们', '多', '少', '大', '小', '这些', '那些', '这种', '那种', '这类', '那类', '一些', '之一', '些'];
 
   var ENGINE_WORDS = { 'ai': 1, 'agent': 1, 'workbuddy': 1, 'dify': 1, 'coze': 1, 'ppt': 1, 'excel': 1, 'word': 1, 'opc': 1, 'hr': 1, 'fde': 1, 'skill': 1, 'mcp': 1, 'dsh': 1 };
 
@@ -202,7 +202,7 @@
 
     var hint = hintsOf(q0);
     var raw = idx.docs.map(function (d) {
-      var s = 0, maxS = 0, hits = [], hitCore = [], hitMeta = [], hitBody = [];
+      var s = 0, maxS = 0, hits = [], hitCore = [], hitMeta = [], hitBody = [], hitN = 0;
       var seen = {};
       baseToks.forEach(function (t) {
         if (seen[t]) return; seen[t] = 1;
@@ -211,6 +211,7 @@
         if (d.meta[t] && best < 0.62) { best = 0.62; where = 'meta'; }
         if (d.body[t] && best < 0.28) { best = 0.28; where = 'body'; }
         s += w * best; maxS += w;
+        if (where) hitN++;
         if (where === 'core') hitCore.push(t); else if (where === 'meta') hitMeta.push(t); else if (where === 'body') hitBody.push(t);
       });
       extToks.forEach(function (t) {
@@ -235,10 +236,16 @@
       if (kwHit.length) { bonus += Math.min(0.15, 0.05 * kwHit.length); notes.push('关键词：' + kwHit.slice(0, 3).join('、')); }
 
       var total = base + bonus;
-      return { c: d.c, score: total, base: base, bonus: bonus, notes: notes, hitCore: hitCore, hitMeta: hitMeta, hitBody: hitBody, q: { core: d.coreStr, meta: d.metaStr } };
+      return { c: d.c, score: total, base: base, bonus: bonus, notes: notes, hitCore: hitCore, hitMeta: hitMeta, hitBody: hitBody, hitN: hitN, q: { core: d.coreStr, meta: d.metaStr } };
     });
     raw.sort(function (a, b) { return b.score - a.score; });
-    var list = raw.filter(function (x) { return x.score >= (opt.threshold != null ? opt.threshold : 0.16); });
+    var thr = (opt.threshold != null ? opt.threshold : 0.16);
+    var list = raw.filter(function (x) { return x.score >= thr; });
+    if (!list.length) {
+      // 长句兜底：查询里未命中的词会稀释分母（score = 命中权重 / 全部查询词权重），
+      // 命中≥2 个查询词且至少 1 个命中主题/关键词的课程，即使分数没过阈值也保留
+      list = raw.filter(function (x) { return x.hitN >= 2 && x.hitCore.length >= 1 && x.score >= 0.09; });
+    }
     if (!list.length) return [];
     var top = list[0].score;
     list = list.filter(function (x, i) { return i < 3 || x.score >= top * 0.55; });
