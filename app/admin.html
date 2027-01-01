@@ -141,7 +141,7 @@ label.f textarea{min-height:60px}
             <button class="btn sm" id="userReload" type="button">刷新</button>
           </div>
         </div>
-        <p class="muted" style="margin:0 0 10px">名字取登录账号（邮箱 / 手机）；「今日额度」为已用 / 每日上限，0 点（上海时间）重置；「登录次数」为累计成功登录次数（微信扫码、邮箱验证码各记 1 次，仅打开页面不重复计数）。操作：重置今日 = 清零今天的已用次数；加今日额度 = 仅今天额外加次、明天自动失效；封禁 = 该账号不能再检索，可随时解封。</p>
+        <p class="muted" style="margin:0 0 10px">名字取登录账号（邮箱 / 手机）；「今日额度」为已用 / 每日上限，0 点（上海时间）重置；「登录次数」为累计成功登录次数（微信扫码、邮箱验证码各记 1 次，仅打开页面不重复计数）。操作：重置今日 = 清零今天的已用次数；加今日额度 = 仅今天额外加次、明天自动失效；设每日额度 = 0 为不限次数、1–500 为每天固定次数、-1 恢复默认全局上限；封禁 = 该账号不能再检索，可随时解封。</p>
         <div id="userTable"></div>
       </div>
       <div class="panel">
@@ -231,7 +231,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=21"></script>
+<script src="admin.js?v=23"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>

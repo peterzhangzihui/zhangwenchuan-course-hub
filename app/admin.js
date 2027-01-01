@@ -269,7 +269,7 @@
         var id = u.owner_id || '';
         var unl = !!u.unlimited;
         return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + (u.banned ? ' <span class="pill hide">已封禁</span>' : '') + (unl ? ' <span class="pill">不限次数</span>' : '') + '</td>' +
-          '<td>' + (unl ? '<span class="muted">不限</span>' : (u.used_today || 0) + ' / ' + (u.limit != null ? u.limit : L) + (u.bonus_today ? '<br><span class="muted">含今日临时 +' + u.bonus_today + '</span>' : '')) + '</td>' +
+          '<td>' + (unl ? '<span class="muted">不限</span>' : (u.used_today || 0) + ' / ' + (u.limit != null ? u.limit : L) + (u.bonus_today ? '<br><span class="muted">含今日临时 +' + u.bonus_today + '</span>' : '') + (u.quota_limit != null && u.quota_limit > 0 ? '<br><span class="muted">每日额度自定义 ' + u.quota_limit + ' 次</span>' : '')) + '</td>' +
           '<td>' + (unl ? '<span class="muted">不限</span>' : (u.remaining != null ? u.remaining : Math.max((u.limit != null ? u.limit : L) - (u.used_today || 0), 0))) + '</td>' +
           '<td>' + (u.login_count || 0) + '</td>' +
           '<td style="white-space:nowrap">' + (fmtTime(u.last_login_at) || '—') + '</td>' +
@@ -279,6 +279,7 @@
           '<td><div class="row-actions">' +
             (unl ? '' : '<button class="btn sm" data-uact="reset" data-u="' + esc(id) + '">重置今日</button>' +
               '<button class="btn sm" data-uact="grant" data-u="' + esc(id) + '">加今日额度</button>') +
+            '<button class="btn sm" data-uact="set_limit" data-u="' + esc(id) + '">设每日额度</button>' +
             '<button class="btn sm ' + (u.banned ? '' : 'danger') + '" data-uact="' + (u.banned ? 'unban' : 'ban') + '" data-u="' + esc(id) + '">' + (u.banned ? '解封' : '封禁') + '</button>' +
           '</div></td></tr>';
       }).join('') + '</tbody></table>';
@@ -304,6 +305,13 @@
       if (inp === null) return;
       value = parseInt(inp, 10);
       if (isNaN(value) || value < 0 || value > 200) { toast('请输入 0–200 的整数'); return; }
+    } else if (act === 'set_limit') {
+      var cur = null;
+      (usersInfo.users || []).forEach(function (x) { if (x.owner_id === owner) cur = x.quota_limit; });
+      var inp2 = prompt('设置该用户每日检索额度：\n  0 = 不限次数\n  1–500 = 每天固定次数\n  -1 = 恢复默认（全局上限）', cur == null ? '-1' : String(cur));
+      if (inp2 === null) return;
+      value = parseInt(inp2, 10);
+      if (isNaN(value) || value < -1 || value > 500) { toast('请输入 -1 到 500 的整数'); return; }
     } else if (act === 'ban') {
       if (!confirm('封禁该账号？封禁后该用户无法检索（剩余额度显示为 0，界面提示已受限），可随时解封。')) return;
     } else if (act === 'unban') {
@@ -313,7 +321,7 @@
       if (r.error) { toast('操作失败：' + (r.error.message || '请稍后重试')); return; }
       var d = r.data || {};
       if (!d.ok) { toast(d.error === 'not_admin' ? '无管理员权限' : '操作失败：' + (d.error || '')); return; }
-      toast(act === 'reset' ? '已重置该用户今日用量' : act === 'grant' ? ('今日额外额度已设为 ' + value + ' 次') : act === 'ban' ? '已封禁' : '已解封');
+      toast(act === 'reset' ? '已重置该用户今日用量' : act === 'grant' ? ('今日额外额度已设为 ' + value + ' 次') : act === 'set_limit' ? ('每日额度已更新：' + (value < 0 ? '恢复默认' : value === 0 ? '不限次数' : '每天 ' + value + ' 次')) : act === 'ban' ? '已封禁' : '已解封');
       loadData().then(renderUsers);
     }, function () { toast('网络异常，请重试'); });
   }
