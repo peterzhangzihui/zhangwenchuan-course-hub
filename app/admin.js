@@ -267,17 +267,18 @@
         if (u.name && u.name !== name) sub = '昵称：' + u.name;
         else if (u.email && u.email !== name) sub = u.email;
         var id = u.owner_id || '';
-        return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + (u.banned ? ' <span class="pill hide">已封禁</span>' : '') + '</td>' +
-          '<td>' + (u.used_today || 0) + ' / ' + (u.limit != null ? u.limit : L) + (u.bonus_today ? '<br><span class="muted">含今日临时 +' + u.bonus_today + '</span>' : '') + '</td>' +
-          '<td>' + (u.remaining != null ? u.remaining : Math.max((u.limit != null ? u.limit : L) - (u.used_today || 0), 0)) + '</td>' +
+        var unl = !!u.unlimited;
+        return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<br><span class="muted">' + esc(sub) + '</span>' : '') + (u.banned ? ' <span class="pill hide">已封禁</span>' : '') + (unl ? ' <span class="pill">不限次数</span>' : '') + '</td>' +
+          '<td>' + (unl ? '<span class="muted">不限</span>' : (u.used_today || 0) + ' / ' + (u.limit != null ? u.limit : L) + (u.bonus_today ? '<br><span class="muted">含今日临时 +' + u.bonus_today + '</span>' : '')) + '</td>' +
+          '<td>' + (unl ? '<span class="muted">不限</span>' : (u.remaining != null ? u.remaining : Math.max((u.limit != null ? u.limit : L) - (u.used_today || 0), 0))) + '</td>' +
           '<td>' + (u.login_count || 0) + '</td>' +
           '<td style="white-space:nowrap">' + (fmtTime(u.last_login_at) || '—') + '</td>' +
           '<td style="white-space:nowrap">' + (fmtTime(u.last_seen_at) || '—') + '</td>' +
           '<td>' + (u.favorites || 0) + '</td>' +
           '<td>' + (u.is_admin ? '<span class="pill contacted">管理员</span>' : '<span class="pill done">普通用户</span>') + '</td>' +
           '<td><div class="row-actions">' +
-            '<button class="btn sm" data-uact="reset" data-u="' + esc(id) + '">重置今日</button>' +
-            '<button class="btn sm" data-uact="grant" data-u="' + esc(id) + '">加今日额度</button>' +
+            (unl ? '' : '<button class="btn sm" data-uact="reset" data-u="' + esc(id) + '">重置今日</button>' +
+              '<button class="btn sm" data-uact="grant" data-u="' + esc(id) + '">加今日额度</button>') +
             '<button class="btn sm ' + (u.banned ? '' : 'danger') + '" data-uact="' + (u.banned ? 'unban' : 'ban') + '" data-u="' + esc(id) + '">' + (u.banned ? '解封' : '封禁') + '</button>' +
           '</div></td></tr>';
       }).join('') + '</tbody></table>';
@@ -324,7 +325,7 @@
     function t(iso) { if (!iso) return ''; var d = new Date(iso); return isNaN(d.getTime()) ? String(iso) : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
     var rows = [head.map(cell).join(',')];
     list.forEach(function (u) {
-      rows.push([u.label || u.email || u.phone || u.name || '', u.email || '', u.phone || '', u.name || '', u.used_today || 0, u.limit != null ? u.limit : (usersInfo.limit || 0), u.bonus_today || 0, u.remaining != null ? u.remaining : '', u.login_count || 0, t(u.last_login_at), t(u.last_seen_at), u.favorites || 0, u.is_admin ? '管理员' : '普通用户', u.banned ? '已封禁' : '正常'].map(cell).join(','));
+      rows.push([u.label || u.email || u.phone || u.name || '', u.email || '', u.phone || '', u.name || '', u.unlimited ? '不限' : (u.used_today || 0), u.unlimited ? '不限' : (u.limit != null ? u.limit : (usersInfo.limit || 0)), u.unlimited ? '' : (u.bonus_today || 0), u.unlimited ? '不限' : (u.remaining != null ? u.remaining : ''), u.login_count || 0, t(u.last_login_at), t(u.last_seen_at), u.favorites || 0, u.is_admin ? '管理员' : '普通用户', u.banned ? '已封禁' : '正常'].map(cell).join(','));
     });
     var blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');

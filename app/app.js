@@ -147,7 +147,7 @@
   function renderReviews() {
     if (!RV || !$('reviewsBody')) return;
     if (!rvBuilt) {
-      $('rvScore').textContent = RV.score;
+      $('rvScore').textContent = String(Math.round(parseFloat(RV.score)));
       var max = RV.cloud.reduce(function (m, x) { return Math.max(m, x.c); }, 1);
       $('rvCloud').innerHTML = RV.cloud.map(function (x) {
         var r = x.c / max, sz = Math.round(12 + 10 * r);
@@ -399,6 +399,12 @@
   }
   function renderQuota() {
     var b = $('quotaBar'); if (!b) return;
+    if (flags.quota_panel === false) return;
+    var tip = $('quotaTip');
+    var unl = !!(currentUser && quota.unlimited);
+    b.style.display = unl ? 'none' : '';
+    if (tip) tip.style.display = unl ? 'none' : '';
+    if (unl) return;
     if (!sdkReady) {
       var left = localQuotaLeft();
       b.className = 'quota' + (left <= 0 ? ' out' : (left <= 3 ? ' low' : ''));
@@ -432,6 +438,7 @@
   function closeQuotaBlocked() { $('quotaModal').hidden = true; }
   function updateQuota(d) {
     if (!d) return;
+    if (d.unlimited != null) quota.unlimited = !!d.unlimited;
     if (d.limit != null) quota.limit = d.limit;
     if (d.used != null) quota.used = d.used;
     if (d.remaining != null) quota.remaining = d.remaining;
@@ -458,7 +465,13 @@
     $('acName').textContent = name;
     $('acSub').textContent = isAdmin ? '管理员账号' : '已登录 · 微信 / 邮箱账号';
     $('acAvatar').textContent = (name.replace(/[\s@].*$/, '') || '我').slice(0, 1).toUpperCase();
-    $('acQuota').textContent = '剩余 ' + Math.max(0, quota.remaining) + ' / ' + quota.limit + ' 次';
+    if (quota.unlimited) {
+      $('acQuotaLbl').textContent = '检索限制';
+      $('acQuota').textContent = '不限次数';
+    } else {
+      $('acQuotaLbl').textContent = '今日检索余额';
+      $('acQuota').textContent = '剩余 ' + Math.max(0, quota.remaining) + ' / ' + quota.limit + ' 次';
+    }
     var nos = Object.keys(favSet).map(function (k) { return parseInt(k, 10); }).filter(function (n) { return !!byNo[n]; });
     $('acFavN').textContent = nos.length + ' 门';
     if ($('acAdminSec')) $('acAdminSec').hidden = !isAdmin;
@@ -793,11 +806,12 @@
     if (C.email) rows.push('<div class="cline"><span class="ck">邮箱</span><span>' + esc(C.email) + '</span></div>');
     $('contactBox').innerHTML = rows.join('');
     if (svc) {
+      $('contactKicker').hidden = false;
       $('contactKicker').textContent = '合作咨询';
       $('contactTitle').textContent = '「' + svc + '」咨询';
       $('contactDesc').textContent = '说说你的行业、对象和时间，我来出方案。';
     } else {
-      $('contactKicker').textContent = '获取完整课纲';
+      $('contactKicker').hidden = true;
       $('contactTitle').textContent = (current ? '《' + current.title + '》' : '') + '完整版课纲';
       $('contactDesc').textContent = '含逐页内容、案例、工具模板与报价。';
     }
