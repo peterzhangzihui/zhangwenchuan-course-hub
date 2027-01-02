@@ -151,3 +151,42 @@ tr.row-weak:hover td{background:#fff4e4}
 tr.row-weak .c-name .t-title .badge.weak{margin-right:4px;font-size:11px;padding:3px 7px}
 .card .match.weak{background:#fff8ec;border-color:#f0d39a;color:#8a5a00}
 .card .match{line-height:1.55}
+
+
+/* ===== 讲师介绍（首页嵌入） ===== */
+.profile-intro{max-width:1180px;margin:0 auto;padding:8px 20px 28px}
+.pi-head{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}
+.pi-head h2{margin:0;font-size:22px}
+.pi-kicker{font-size:13px;color:var(--ink-3)}
+.pi-card{display:grid;grid-template-columns:1fr 220px;gap:24px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px}
+.pi-name{font-size:22px;font-weight:700;color:var(--ink)}
+.pi-title{font-size:14px;color:var(--primary);margin:4px 0 10px}
+.pi-pitch{font-size:16px;font-weight:600;margin:0 0 10px;color:var(--ink)}
+.pi-bio{margin:0 0 12px;color:var(--ink-2);line-height:1.75}
+.pi-skills{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.pi-skills span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--primary-soft);color:var(--primary-dark)}
+.pi-record{font-size:13px;color:var(--ink-2);line-height:1.7;white-space:pre-line}
+.pi-side{border-left:1px dashed var(--line);padding-left:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+.pi-score{display:flex;align-items:baseline;gap:6px;color:var(--primary)}
+.pi-score b{font-size:38px;line-height:1}
+.pi-score span{font-size:12px;color:var(--ink-3);text-align:left}
+.pi-meta{font-size:13px;color:var(--ink-2);line-height:1.8}
+@media (max-width:760px){.pi-card{grid-template-columns:1fr}.pi-side{border-left:0;border-top:1px dashed var(--line);padding:16px 0 0}}
+
+/* ===== 单课评分（详情抽屉内） ===== */
+.rate-pick{display:flex;align-items:center;gap:4px;margin:4px 0 10px}
+.rate-star{background:none;border:0;font-size:28px;line-height:1;color:#c9d2df;padding:0 2px}
+.rate-star.on{color:#f0a020}
+.rate-txt{font-size:13px;color:var(--ink-3);margin-left:8px}
+.rate-input{width:100%;max-width:420px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;margin:0 0 10px;display:block}
+.rate-note{font-size:12px;color:var(--ink-3);margin-top:8px;line-height:1.6}
+.rate-done{font-size:15px;margin:2px 0 4px}
+.rate-stars{color:#f0a020;font-size:20px;letter-spacing:2px}
+
+/* ===== 隐私说明与同意勾选 ===== */
+.consent{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--ink-2);line-height:1.5;margin:4px 0 8px}
+.consent input{width:auto;margin-top:2px}
+.privacy-link{color:var(--primary);text-decoration:underline}
+.fc-privacy{background:none;border:0;color:var(--ink-3);text-decoration:underline;font-size:12px;margin-left:10px;padding:0}
+.privacy-body p{font-size:14px;line-height:1.75;margin:0 0 10px;color:var(--ink-2)}
+.privacy-body b{color:var(--ink)}

@@ -96,12 +96,13 @@ label.f textarea{min-height:60px}
   <div id="app" class="hidden">
     <div class="tabs" id="tabs">
       <button type="button" data-tab="overview" class="active">访问概览</button>
+      <button type="button" data-tab="heat">课程热度</button>
       <button type="button" data-tab="leads">需求线索</button>
       <button type="button" data-tab="users">用户管理</button>
       <button type="button" data-tab="courses">课程管理</button>
-      <button type="button" data-tab="flags">入口与额度</button>
+      <button type="button" data-tab="flags">入口、开关与额度</button>
       <button type="button" data-tab="audit">目录核对</button>
-      <button type="button" data-tab="profile">个人介绍（二期）</button>
+      <button type="button" data-tab="profile">个人介绍（首页）</button>
     </div>
 
     <section id="tab-overview">
@@ -111,6 +112,18 @@ label.f textarea{min-height:60px}
         <div class="panel"><h3>被查看最多的课程</h3><div id="topCourses"></div></div>
       </div>
       <div class="panel"><h3>最近访问与行为</h3><div style="max-height:420px;overflow:auto" id="recentEvents"></div></div>
+    </section>
+
+    <section id="tab-heat" class="hidden">
+      <div class="panel">
+        <h3>课程热度（仅后台可见，前台不展示）</h3>
+        <p class="muted" style="margin:0 0 10px">口径：搜索命中 = 搜索时进入结果列表的次数（2027-01-02 起记录）；查看大纲 = 打开课程详情；咨询 = 点击「联系讲师/获取课纲」；提需求 = 实际提交的需求数；收藏 = 加入收藏次数；评分 = 登录用户 5 星评分。按「查看大纲」降序，不设人为加权分；样本少于 10 份的评分不外发。</p>
+        <div id="heatBox"></div>
+      </div>
+      <div class="panel">
+        <h3>单课评分明细（仅后台可见）</h3>
+        <div id="ratingBox"></div>
+      </div>
     </section>
 
     <section id="tab-leads" class="hidden">
@@ -164,7 +177,7 @@ label.f textarea{min-height:60px}
 
     <section id="tab-flags" class="hidden">
       <div class="panel">
-        <h3>功能入口可见性</h3>
+        <h3>功能入口可见性（勾选=前台显示；取消=隐藏，刷新前台生效）</h3>
         <div id="flagList"></div>
       </div>
       <div class="panel">
@@ -194,8 +207,8 @@ label.f textarea{min-height:60px}
 
     <section id="tab-profile" class="hidden">
       <div class="panel">
-        <h3>个人介绍（二期 · 仅管理员可见，不对前台展示）</h3>
-        <p class="muted" style="margin:0 0 12px">先在这里沉淀内容，后续决定对外展示时再一键开启。不会自动出现在前台页面。</p>
+        <h3>个人介绍（已嵌入首页「讲师介绍」区块）</h3>
+        <p class="muted" style="margin:0 0 12px">保存在此的内容会显示在首页「学员评价」与「合作方式」之间；取消勾选「允许对外展示」则前台隐藏该区块与顶部入口。</p>
         <div class="grid2">
           <label class="f">对外称呼<input id="pfName" placeholder="如：张闻川 博士"></label>
           <label class="f">身份标签<input id="pfTitle" placeholder="如：企业AI智能提升实战专家"></label>
@@ -204,7 +217,7 @@ label.f textarea{min-height:60px}
         <label class="f">个人简介<textarea id="pfBio" rows="5" placeholder="3–6 句：背景、专注方向、授课风格"></textarea></label>
         <label class="f">擅长领域（逗号分隔）<input id="pfSkills" placeholder="如：企业AI内训, AI工作流落地, 智能体搭建"></label>
         <label class="f">代表经历 / 服务过的客户（脱敏后使用）<textarea id="pfRecord" rows="4" placeholder="不要写未授权公开的客户名，写行业 + 规模 + 成果即可"></textarea></label>
-        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="pfPublic" type="checkbox" style="width:auto"> 允许后续对外展示（当前版本前台不读取）</label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="pfPublic" type="checkbox" style="width:auto"> 允许在首页对外展示</label>
         <button class="btn primary" id="pfSave" type="button">保存个人介绍</button>
         <div class="msg ok hidden" id="pfMsg"></div>
       </div>
@@ -231,7 +244,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=23"></script>
+<script src="admin.js?v=24"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>

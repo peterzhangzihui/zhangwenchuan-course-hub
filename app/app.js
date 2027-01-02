@@ -43,6 +43,8 @@
   var lastRes = null;
   var lastMap = {};
   var currentUser = null;
+  var myRatings = {}, rateSel = 0;
+  var profileCfg = null;
   var isAdmin = false;
   var favSet = {};
   var quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
@@ -231,7 +233,7 @@
     if (!cloud) return;
     if (!window.confirm('确定退出登录？退出后下次打开需要重新扫码或输验证码。')) return;
     cloud.auth.signOut().then(function () {
-      currentUser = null; isAdmin = false; favSet = {}; lastRes = null;
+      currentUser = null; isAdmin = false; favSet = {}; myRatings = {}; lastRes = null;
       quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
       $('accountModal').hidden = true;
       renderAuth(); renderFavCount(); renderQuota(); render();
@@ -253,7 +255,7 @@
       });
     } else {
       if (!was) return;
-      currentUser = null; isAdmin = false; favSet = {}; lastRes = null;
+      currentUser = null; isAdmin = false; favSet = {}; myRatings = {}; lastRes = null;
       quota = { limit: 10, used: 0, remaining: 10, logged_in: false };
       $('accountModal').hidden = true;
       renderAuth(); renderFavCount(); renderQuota(); render();
@@ -306,6 +308,10 @@
       favSet = {};
       if (!r.error && r.data) r.data.forEach(function (row) { favSet[row.course_no] = true; });
     }, function () { }));
+    jobs.push(cloud.database.from('course_ratings').select('course_no,stars,comment').eq('owner_id', currentUser.id).then(function (r) {
+      myRatings = {};
+      if (!r.error && r.data) r.data.forEach(function (row) { myRatings[row.course_no] = { stars: row.stars, comment: row.comment || '' }; });
+    }, function () { }));
     return Promise.all(jobs);
   }
 
@@ -319,7 +325,11 @@
       if (!r.error && r.data) r.data.forEach(function (row) { overrides[row.course_no] = row; });
       applyOverrides();
     }, function () { });
-    return Promise.all([p1, p2]);
+    var p3 = cloud.database.from('app_config').select('value').eq('key', 'profile_intro').then(function (r) {
+      if (!r.error && r.data && r.data[0]) profileCfg = r.data[0].value || null;
+      renderProfileBlock();
+    }, function () { });
+    return Promise.all([p1, p2, p3]);
   }
   function applyOverrides() {
     var nos = Object.keys(overrides);
@@ -358,6 +368,7 @@
     if (flags.favorites === false) { $('favBtn').style.display = 'none'; $('favDetailBtn').style.display = 'none'; }
     if (flags.quota_panel === false) { $('quotaBar').style.display = 'none'; $('quotaTip').style.display = 'none'; }
     if (flags.lead_cta === false) { $('askBtn').style.display = 'none'; }
+    if ($('dlOutlineBtn')) $('dlOutlineBtn').hidden = flags.outline_download !== true;
   }
 
   /* ================= 检索额度（未登录可体验 3 次；登录后 10 次/天） ================= */
@@ -601,6 +612,8 @@
       weak: !!res.weak,
       above: res.above || 0
     };
+    // 搜索命中课程号仅用于后台「课程热度」统计，不在前台展示
+    logEvent('search_result', { q: q.slice(0, 60), hits: res.map(function (r) { return r.c.no; }).slice(0, 24), weak: !!res.weak });
     render();
   }
 
@@ -786,6 +799,7 @@
       '<span class="badge dom">' + esc(c.domain) + '</span>' +
       '<span class="badge no" style="margin-left:0">No.' + c.no + '</span>';
     $('dTitle').textContent = fullTitle(c);
+    rateSel = 0;
     renderFavDetail(); renderDetail();
     $('drawer').classList.add('open');
     $('drawer').setAttribute('aria-hidden', 'false');
@@ -820,7 +834,7 @@
     if (c.background && c.background.length) {
       html += '<div class="d-sec"><h4>课程背景</h4><div class="d-bg">' + c.background.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div></div>';
     }
-    if (c.variants && c.variants.length) {
+    if (flags.outline_view !== false && c.variants && c.variants.length) {
       var v = c.variants[0];
       html += '<div class="d-sec"><h4>完整课程大纲</h4><div class="outline">' + v.outline.map(function (row) {
         var lv = Math.min(row[0], 4);
@@ -828,7 +842,134 @@
         return '<div class="ol-row ol-lv' + lv + '"><span class="lv-mark">' + mark + '</span><span>' + esc(row[1]) + '</span></div>';
       }).join('') + '</div></div>';
     }
+    html += '<div class="d-sec" id="rateSec"><h4>评价这门课</h4><div id="rateBox">' + ratingHtml(c) + '</div></div>';
     $('drawerBody').innerHTML = html;
+    bindRate();
+  }
+
+  /* ================= 单课评分（登录用户，每人每课一次，5 星） ================= */
+  function starStr(n) { var o = ''; for (var i = 1; i <= 5; i++) o += i <= n ? '★' : '☆'; return o; }
+  function ratingHtml(c) {
+    var mine = myRatings[c.no];
+    if (!sdkReady) return '<div class="rate-note">联网后可为本课程评分。</div>';
+    if (!currentUser) return '<div class="rate-note">登录后可为本课程打 5 星评分（每人每课一次）。</div><button type="button" class="btn-outline small" id="rateLoginBtn">登录后评价</button>';
+    if (mine) return '<div class="rate-done"><span class="rate-stars">' + starStr(mine.stars) + '</span> 已评分 ' + mine.stars + ' 星' + (mine.comment ? '　「' + esc(mine.comment) + '」' : '') + '</div><div class="rate-note">每人每课只能评一次，感谢你的反馈。</div>';
+    return '<div class="rate-pick" id="ratePick">' + [1, 2, 3, 4, 5].map(function (i) { return '<button type="button" class="rate-star" data-star="' + i + '" aria-label="' + i + ' 星">☆</button>'; }).join('') + '<span class="rate-txt" id="rateTxt">点击星星打分</span></div>' +
+      '<input type="text" id="rateComment" class="rate-input" maxlength="100" placeholder="一句话评价（选填）">' +
+      '<button type="button" class="btn-primary small" id="rateSubmit">提交评分</button>' +
+      '<div class="rate-note">登录用户每人每课只能评一次；评分结果仅讲师后台可见。</div>';
+  }
+  function paintRate(hover) {
+    var pick = $('ratePick'); if (!pick) return;
+    var v = rateSel || hover || 0;
+    Array.prototype.forEach.call(pick.querySelectorAll('.rate-star'), function (b) {
+      var n = parseInt(b.getAttribute('data-star'), 10);
+      b.textContent = n <= v ? '★' : '☆';
+      b.classList.toggle('on', n <= v);
+    });
+    if ($('rateTxt')) $('rateTxt').textContent = rateSel ? ('已选 ' + rateSel + ' 星') : '点击星星打分';
+  }
+  function bindRate() {
+    var lb = $('rateLoginBtn'); if (lb) lb.onclick = function () { openLogin('登录后评价这门课'); };
+    var pick = $('ratePick'); if (pick) {
+      Array.prototype.forEach.call(pick.querySelectorAll('.rate-star'), function (b) {
+        b.onclick = function () { rateSel = parseInt(b.getAttribute('data-star'), 10); paintRate(); };
+        b.onmouseenter = function () { if (!rateSel) paintRate(parseInt(b.getAttribute('data-star'), 10)); };
+        b.onmouseleave = function () { if (!rateSel) paintRate(); };
+      });
+    }
+    var sb = $('rateSubmit'); if (sb) sb.onclick = function () { submitRating(current); };
+  }
+  function rerenderRate() { var box = $('rateBox'); if (!box || !current) return; box.innerHTML = ratingHtml(current); rateSel = 0; bindRate(); }
+  function submitRating(c) {
+    if (!c) return;
+    if (!currentUser) { openLogin('登录后评价这门课'); return; }
+    if (!rateSel) { toast('请先点击星星选择 1–5 星'); return; }
+    var cm = (($('rateComment') && $('rateComment').value) || '').trim();
+    var btn = $('rateSubmit'); if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+    cloud.database.rpc('submit_rating', { p_course_no: c.no, p_stars: rateSel, p_comment: cm }).then(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = '提交评分'; }
+      if (r.error) { toast('提交失败：' + (r.error.message || '请稍后重试')); return; }
+      var d = r.data || {};
+      if (!d.ok) {
+        if (d.error === 'already_rated') { toast('你已经评价过这门课了'); refreshMyRatings(); return; }
+        if (d.error === 'login_required') { currentUser = null; renderAuth(); openLogin('请先登录'); return; }
+        toast('提交失败，请稍后重试'); return;
+      }
+      myRatings[c.no] = { stars: rateSel, comment: cm };
+      toast('评分已提交，谢谢反馈'); rerenderRate();
+    }, function () { if (btn) { btn.disabled = false; btn.textContent = '提交评分'; } toast('网络异常，请稍后重试'); });
+  }
+  function refreshMyRatings() {
+    if (!sdkReady || !currentUser) return Promise.resolve();
+    return cloud.database.from('course_ratings').select('course_no,stars,comment').eq('owner_id', currentUser.id).then(function (r) {
+      myRatings = {};
+      if (!r.error && r.data) r.data.forEach(function (row) { myRatings[row.course_no] = { stars: row.stars, comment: row.comment || '' }; });
+      if (current) rerenderRate();
+    }, function () { });
+  }
+
+  /* ================= 讲师介绍（首页嵌入，读取 app_config.profile_intro） ================= */
+  function renderProfileBlock() {
+    var el = $('profileIntro'); if (!el) return;
+    var p = profileCfg || {};
+    var show = p.public !== false && !!(p.name || p.bio || p.pitch);
+    if (!show) { el.hidden = true; if ($('navProfile')) $('navProfile').style.display = 'none'; return; }
+    el.hidden = false; if ($('navProfile')) $('navProfile').style.display = '';
+    var skills = String(p.skills || '').split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var score = (window.REVIEW_DATA && window.REVIEW_DATA.score) ? Math.round(parseFloat(window.REVIEW_DATA.score)) : '';
+    var doms = {}; courses.forEach(function (c) { if (c.domain) doms[c.domain] = 1; });
+    var html = '<div class="pi-head"><h2>讲师介绍</h2><span class="pi-kicker">谁来讲这门课</span></div>' +
+      '<div class="pi-card">' +
+        '<div class="pi-main">' +
+          '<div class="pi-name">' + esc(p.name || '张闻川 博士') + '</div>' +
+          (p.title ? '<div class="pi-title">' + esc(p.title) + '</div>' : '') +
+          (p.pitch ? '<p class="pi-pitch">' + esc(p.pitch) + '</p>' : '') +
+          (p.bio ? '<p class="pi-bio">' + esc(p.bio) + '</p>' : '') +
+          (skills.length ? '<div class="pi-skills">' + skills.map(function (k) { return '<span>' + esc(k) + '</span>'; }).join('') + '</div>' : '') +
+          (p.record ? '<div class="pi-record">' + esc(p.record) + '</div>' : '') +
+        '</div>' +
+        '<div class="pi-side">' +
+          (score ? '<div class="pi-score"><b>' + score + '</b><span>分<br>学员评价</span></div>' : '') +
+          '<div class="pi-meta">' + courses.length + ' 门对外课程<br>' + Object.keys(doms).length + ' 个主题领域</div>' +
+          '<button type="button" class="btn-primary small" id="piContactBtn">联系讲师 / 要课纲</button>' +
+        '</div>' +
+      '</div>';
+    el.innerHTML = html;
+    var b = $('piContactBtn'); if (b) b.onclick = function () { openContact(); };
+  }
+
+  /* ================= 下载课程大纲（Word） ================= */
+  function buildOutlineDoc(c) {
+    var v = (c.variants && c.variants[0]) ? c.variants[0] : null;
+    var rows = v ? v.outline.map(function (row) {
+      var lv = Math.min(row[0] || 1, 4);
+      return '<p style="margin:0 0 4pt ' + (lv - 1) * 12 + 'pt;font-size:' + (lv === 1 ? 13 : 11) + 'pt;' + (lv === 1 ? 'font-weight:bold;' : '') + '">' + esc(row[1]) + '</p>';
+    }).join('') : '';
+    var ben = (c.benefits || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    var bg = (c.background || []).map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('');
+    return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>' + esc(c.title) + '</title></head><body style="font-family:Microsoft YaHei,sans-serif;font-size:11pt;line-height:1.6">' +
+      '<h1 style="font-size:18pt;text-align:center;margin:0 0 4pt">' + esc(c.title) + '</h1>' +
+      (c.subtitle ? '<p style="text-align:center;color:#555;margin:0 0 12pt">' + esc(c.subtitle) + '</p>' : '') +
+      '<p><b>课程时长：</b>' + esc(joinDurs(c)) + '　<b>课程对象：</b>' + esc(c.audience || '') + '</p>' +
+      (c.method ? '<p><b>授课方式：</b>' + esc(c.method) + '</p>' : '') +
+      '<p><b>主题领域：</b>' + esc(c.domain || '') + '　<b>适用行业：</b>' + esc((c.industries || []).join('、')) + '</p>' +
+      (ben ? '<h2 style="font-size:14pt">培训目标与收益</h2><ul>' + ben + '</ul>' : '') +
+      (bg ? '<h2 style="font-size:14pt">课程背景</h2>' + bg : '') +
+      (rows ? '<h2 style="font-size:14pt">课程大纲</h2>' + rows : '') +
+      '<p style="color:#888;font-size:9pt;margin-top:16pt">张闻川 博士 · 企业AI智能实战提升专家　17773100423　peter1982.10@163.com</p>' +
+      '</body></html>';
+  }
+  function downloadOutline() {
+    if (!current) return;
+    var c = current;
+    var blob = new Blob(['\ufeff' + buildOutlineDoc(c)], { type: 'application/msword;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '张闻川《' + c.title + '》课程大纲.doc';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    logEvent('click', { target: 'outline_download', no: c.no });
   }
   function closeDrawer() {
     $('drawer').classList.remove('open');
@@ -855,7 +996,7 @@
       $('contactDesc').textContent = '说说你的行业、对象和时间，我来出方案。';
     } else {
       $('contactKicker').hidden = true;
-      $('contactTitle').textContent = (current ? '《' + current.title + '》' : '') + '完整版课纲';
+      $('contactTitle').textContent = current ? ('《' + current.title + '》完整版课纲') : '联系讲师，获取课纲与方案';
       $('contactDesc').textContent = '含逐页内容、案例、工具模板与报价。';
     }
     $('contactModal').hidden = false;
@@ -903,6 +1044,7 @@
     if (contact.length < 2) { showDemandMsg('请留下联系方式（微信号 / 手机号 / 邮箱）'); return; }
     if (!demandState.role) { showDemandMsg('请选择你的身份（销售 / 中介机构 / 其他）'); return; }
     if (!demandState.need) { showDemandMsg('请选择想咨询的内容'); return; }
+    if ($('dmAgree') && !$('dmAgree').checked) { showDemandMsg('请先勾选同意《隐私说明》'); return; }
     var payload = {
       p_name: ($('dmName').value || '').trim(),
       p_contact: contact,
@@ -989,6 +1131,13 @@
   $('askBtn').onclick = function () { openContact(); };
   $('askBtn2').onclick = function () { openDemand({ need: '找课程 / 课程匹配' }); };
   $('askBtn3').onclick = function () { openContact(); };
+  if ($('dlOutlineBtn')) $('dlOutlineBtn').onclick = downloadOutline;
+  function openPrivacy() { if ($('privacyModal')) $('privacyModal').hidden = false; }
+  function closePrivacy() { if ($('privacyModal')) $('privacyModal').hidden = true; }
+  if ($('privacyClose')) $('privacyClose').onclick = closePrivacy;
+  if ($('privacyOk')) $('privacyOk').onclick = closePrivacy;
+  if ($('privacyModal')) $('privacyModal').addEventListener('click', function (e) { if (e.target === $('privacyModal')) closePrivacy(); });
+  document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-privacy]') : null; if (t) { e.preventDefault(); openPrivacy(); } });
   $('favDetailBtn').onclick = function () {
     if (!current) return;
     var added = toggleFav(current.no);

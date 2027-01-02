@@ -8,7 +8,7 @@
     cloud = window.WorkBuddyCloud.createWorkBuddyCloud({ endpoint: CFG.endpoint, oauthRelayBaseUrl: CFG.oauthRelayBaseUrl, publishableKey: CFG.publishableKey });
   }
   var isAdmin = false, user = null;
-  var events = [], leads = [], flags = [], overrides = {}, cfg = {}, courses = (window.COURSE_DATA ? window.COURSE_DATA.courses : []);
+  var events = [], leads = [], flags = [], overrides = {}, cfg = {}, ratings = [], courses = (window.COURSE_DATA ? window.COURSE_DATA.courses : []);
   var usersInfo = { ok: false, users: [], user_total: 0, limit: 10, error: '' };
   var courseByNo = {}; courses.forEach(function (c) { courseByNo[c.no] = c; });
 
@@ -99,7 +99,7 @@
     });
   }
   function activateTab(tab) {
-    var valid = ['overview', 'leads', 'users', 'courses', 'flags', 'audit', 'profile'];
+    var valid = ['overview', 'heat', 'leads', 'users', 'courses', 'flags', 'audit', 'profile'];
     if (valid.indexOf(tab) < 0) tab = 'overview';
     Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) {
       x.classList.toggle('active', x.getAttribute('data-tab') === tab);
@@ -122,12 +122,14 @@
       cloud.database.from('feature_flags').select('*').order('key'),
       cloud.database.from('course_overrides').select('*'),
       cloud.database.from('app_config').select('*'),
-      cloud.database.rpc('admin_user_list')
+      cloud.database.rpc('admin_user_list'),
+      cloud.database.from('course_ratings').select('course_no,stars,comment,created_at').order('created_at', { ascending: false }).limit(2000)
     ];
     return Promise.all(q).then(function (r) {
       events = (r[0].data || []); leads = (r[1].data || []); flags = (r[2].data || []);
       overrides = {}; (r[3].data || []).forEach(function (o) { overrides[o.course_no] = o; });
       cfg = {}; (r[4].data || []).forEach(function (c) { cfg[c.key] = c.value; });
+      ratings = (r[6].data || []);
       usersInfo = { ok: false, users: [], user_total: 0, limit: 10, error: '' };
       var ur = r[5] || {};
       if (ur.error) usersInfo.error = ur.error.message || '加载失败';
@@ -525,7 +527,53 @@
       cfg.profile_intro = val; $('pfMsg').classList.remove('hidden'); toast('已保存');
     });
   }
-  function renderAll() { renderOverview(); renderLeads(); renderUsers(); renderCourses(); renderFlags(); renderAudit(); renderProfile(); }
+  function renderAll() { renderOverview(); renderHeat(); renderLeads(); renderUsers(); renderCourses(); renderFlags(); renderAudit(); renderProfile(); }
+
+  /* ---------- 课程热度（仅后台内部看，不做人为加权） ---------- */
+  function renderHeat() {
+    var byNo = {}; courses.forEach(function (c) { byNo[c.no] = c; });
+    var map = {};
+    function S(no) { return map[no] || (map[no] = { no: no, hit: 0, view: 0, ask: 0, demand: 0, fav: 0, rn: 0, rs: 0, dl: 0 }); }
+    (events || []).forEach(function (e) {
+      var p = e.payload || {};
+      if (e.kind === 'search_result' && p.hits && p.hits.length) { p.hits.forEach(function (no) { S(no).hit++; }); }
+      else if (e.kind === 'course_view' && p.no) { S(p.no).view++; }
+      else if (e.kind === 'click') {
+        if (p.target === 'contact_course' && p.course_no) S(p.course_no).ask++;
+        if (p.target === 'fav' && p.no) S(p.no).fav++;
+        if (p.target === 'outline_download' && p.no) S(p.no).dl++;
+      }
+    });
+    (leads || []).forEach(function (l) { if (l.course_no) S(l.course_no).demand++; });
+    (ratings || []).forEach(function (r) { var x = S(r.course_no); x.rn++; x.rs += r.stars; });
+    var rows = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+      return (b.view - a.view) || (b.hit - a.hit) || (b.rn - a.rn) || (a.no - b.no);
+    });
+    var html = '';
+    if (!rows.length) html = '<p class="muted">暂无热度数据。</p>';
+    else {
+      html = '<div style="overflow:auto"><table><thead><tr><th>课程</th><th>搜索命中</th><th>查看大纲</th><th>咨询</th><th>提需求</th><th>收藏</th><th>下载大纲</th><th>评分数</th><th>平均星级</th></tr></thead><tbody>' +
+        rows.map(function (x) {
+          var c = byNo[x.no] || {};
+          return '<tr><td>No.' + x.no + ' ' + esc(c.title || '') + '</td><td>' + x.hit + '</td><td>' + x.view + '</td><td>' + x.ask + '</td><td>' + x.demand + '</td><td>' + x.fav + '</td><td>' + x.dl + '</td><td>' + x.rn + '</td><td>' + (x.rn ? (x.rs / x.rn).toFixed(2) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      html += '<p class="muted" style="margin:8px 0 0">共 ' + rows.length + ' 门有记录（按「查看大纲」降序）。搜索命中自 2027-01-02 起记录；样本少于 10 份的评分不对外展示。</p>';
+    }
+    $('heatBox').innerHTML = html;
+
+    var rlist = (ratings || []).slice(0, 200);
+    var rhtml = '';
+    if (!rlist.length) rhtml = '<p class="muted">暂无评分。</p>';
+    else {
+      rhtml = '<div style="overflow:auto"><table><thead><tr><th>时间</th><th>课程</th><th>星级</th><th>评语</th></tr></thead><tbody>' +
+        rlist.map(function (r) {
+          var c = byNo[r.course_no] || {};
+          var st = ''; for (var i = 0; i < r.stars; i++) st += '★';
+          return '<tr><td style="white-space:nowrap">' + fmtTime(r.created_at) + '</td><td>No.' + r.course_no + ' ' + esc(c.title || '') + '</td><td>' + st + '</td><td>' + esc(r.comment || '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    $('ratingBox').innerHTML = rhtml;
+  }
 
   /* ---------- 事件 ---------- */
   $('gateWechat').onclick = gateWechat;

@@ -8,7 +8,7 @@
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <link rel="stylesheet" href="style.css?v=16">
 <link rel="stylesheet" href="style2.css?v=16">
-<link rel="stylesheet" href="style3.css?v=18">
+<link rel="stylesheet" href="style3.css?v=19">
 </head>
 <body>
 <!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
@@ -23,6 +23,7 @@
         </span>
       </a>
       <div class="top-actions">
+        <a class="btn-ghost" href="#profileIntro" id="navProfile">讲师介绍</a>
         <a class="btn-ghost" href="#services" id="navServices">合作方式</a>
         <button class="btn-ghost" id="demandBtn" type="button">提需求</button>
         <button class="btn-ghost" id="favBtn" type="button" aria-pressed="false">我的收藏 <b id="favCount">0</b></button>
@@ -143,6 +144,8 @@
   </section>
 
   <!-- ============ 合作方式 ============ -->
+  <section class="profile-intro" id="profileIntro" hidden></section>
+
   <section class="services" id="services">
     <div class="svc-head">
       <h2>合作方式</h2>
@@ -198,7 +201,7 @@
     <span>登录后查看联系方式，获取完整课纲</span>
     <button class="btn-primary small" id="footerLoginBtn" type="button">登录</button>
   </div>
-  <div class="footer-inner footer-note-only"><span class="fc-note" id="footerNote"></span></div>
+  <div class="footer-inner footer-note-only"><span class="fc-note" id="footerNote"></span><button type="button" class="fc-privacy" data-privacy="1">隐私说明</button></div>
 </footer>
 
 <!-- 悬浮入口 -->
@@ -220,6 +223,7 @@
     <div class="drawer-foot-actions">
       <button class="btn-outline small" id="favDetailBtn" type="button">收藏</button>
       <button class="btn-outline small" id="copyLinkBtn" type="button">复制链接</button>
+      <button class="btn-outline small" id="dlOutlineBtn" type="button" hidden>下载 Word 大纲</button>
       <button class="btn-primary small" id="askBtn3" type="button">获取完整课纲</button>
     </div>
   </div>
@@ -340,6 +344,7 @@
         <label class="field"><span>单位 / 机构（选填）</span><input id="dmOrg" type="text" maxlength="120" placeholder="如：某培训公司"></label>
         <label class="field"><span>需求一句话</span><input id="dmMessage" type="text" maxlength="300" placeholder="如：客户是制造企业，40 位中层，1 天 AI 培训"></label>
       </div>
+      <label class="consent"><input type="checkbox" id="dmAgree"> <span>我已阅读并同意<a href="#" class="privacy-link" data-privacy="1">《隐私说明》</a>，同意将以上信息用于回复本次需求</span></label>
       <div class="form-msg" id="demandMsg" hidden></div>
       <div class="modal-actions">
         <button class="btn-primary" id="demandSubmit" type="submit">提交需求</button>
@@ -383,6 +388,24 @@
   </div>
 </div>
 
+<div class="modal" id="privacyModal" hidden role="dialog" aria-modal="true" aria-label="隐私说明">
+  <div class="modal-card modal-wide">
+    <button class="drawer-close modal-close" id="privacyClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-kicker">隐私说明</div>
+    <h3>我们收集哪些信息，怎么用</h3>
+    <div class="privacy-body">
+      <p><b>运营者：</b>张闻川博士（张闻川），联系方式：17773100423 / peter1982.10@163.com。</p>
+      <p><b>收集哪些信息：</b>① 你主动填写的信息：称呼、联系方式（微信 / 手机 / 邮箱）、单位、需求描述；② 你提交的课程评分与评语；③ 访问与检索日志：搜索词、页面浏览、查看的课程、点击记录；④ 登录账号标识（不获取你的密码）。</p>
+      <p><b>用来做什么：</b>回复你的咨询与需求、匹配课程、改进课程与页面、统计访问量。不用于无关营销，不向任何第三方出售或提供。</p>
+      <p><b>保存与安全：</b>存储于应用云端数据库，仅管理员可查看；管理后台需经身份认证与验证码。保存期限为服务期间，你可要求删除。</p>
+      <p><b>你的权利：</b>可随时联系以上邮箱 / 微信，查询、更正或删除你的信息；撤回同意后我们将不再使用并删除已收集的相关信息。</p>
+      <p><b>未成年人：</b>本页面面向企业用户与职场人士，不面向未满 14 周岁的未成年人。</p>
+      <p class="muted">更新日期：2027 年 1 月 2 日</p>
+    </div>
+    <div class="modal-actions"><button class="btn-primary" id="privacyOk" type="button">我知道了</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
@@ -390,6 +413,6 @@
 <script src="data.js?v=16"></script>
 <script src="search.js?v=18"></script>
 <script src="reviews.js?v=16"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

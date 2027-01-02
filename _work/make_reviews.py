@@ -5,7 +5,17 @@
 """
 import json, io, re, os, collections
 
-SRC = r'//Lenovo-neo/Document/WorkBuddy/Test/deliverables/training-feedback-survey/结果数据-全部回答-20261227.json'
+SRC_DIR = r'//Lenovo-neo/Document/WorkBuddy/Test/deliverables/training-feedback-survey'
+SRC = None
+if os.environ.get('REVIEW_SRC'):
+    SRC = os.environ['REVIEW_SRC']
+else:
+    import glob
+    _c = sorted(glob.glob(os.path.join(SRC_DIR, '结果数据-全部回答-*.json')))
+    if not _c:
+        raise SystemExit('未找到问卷数据文件：请确认笔记本已开机、与当前电脑在同一网络，且目录存在 ' + SRC_DIR)
+    SRC = _c[-1]
+print('读取问卷数据：', SRC)
 d = json.load(io.open(SRC, encoding='utf-8'))
 prim = {k: v for k, v in d.items() if re.match(r'^\d{4}-\d{2}-\d{2}$', k)}
 dist = collections.Counter()
