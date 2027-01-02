@@ -512,6 +512,7 @@
     $('pfName').value = p.name || ''; $('pfTitle').value = p.title || '';
     $('pfPitch').value = p.pitch || ''; $('pfBio').value = p.bio || '';
     $('pfSkills').value = p.skills || ''; $('pfRecord').value = p.record || '';
+    $('pfPhoto').value = p.photo || '';
     $('pfPublic').checked = !!p.public;
     $('pfMsg').classList.add('hidden');
   }
@@ -520,6 +521,7 @@
       name: $('pfName').value.trim(), title: $('pfTitle').value.trim(),
       pitch: $('pfPitch').value.trim(), bio: $('pfBio').value.trim(),
       skills: $('pfSkills').value.trim(), record: $('pfRecord').value.trim(),
+      photo: $('pfPhoto').value,
       public: $('pfPublic').checked, updated_at: new Date().toISOString()
     };
     cloud.database.from('app_config').upsert({ key: 'profile_intro', value: val, updated_at: new Date().toISOString() }).select().then(function (r) {
@@ -552,7 +554,7 @@
     var html = '';
     if (!rows.length) html = '<p class="muted">暂无热度数据。</p>';
     else {
-      html = '<div style="overflow:auto"><table><thead><tr><th>课程</th><th>搜索命中</th><th>查看大纲</th><th>咨询</th><th>提需求</th><th>收藏</th><th>下载大纲</th><th>评分数</th><th>平均星级</th></tr></thead><tbody>' +
+      html = '<div style="overflow:auto"><table><thead><tr><th>课程</th><th>搜索命中</th><th>查看大纲</th><th>咨询</th><th>提需求</th><th>收藏</th><th>下载大纲</th><th>评分数（人数）</th><th>平均星级</th></tr></thead><tbody>' +
         rows.map(function (x) {
           var c = byNo[x.no] || {};
           return '<tr><td>No.' + x.no + ' ' + esc(c.title || '') + '</td><td>' + x.hit + '</td><td>' + x.view + '</td><td>' + x.ask + '</td><td>' + x.demand + '</td><td>' + x.fav + '</td><td>' + x.dl + '</td><td>' + x.rn + '</td><td>' + (x.rn ? (x.rs / x.rn).toFixed(2) : '—') + '</td></tr>';

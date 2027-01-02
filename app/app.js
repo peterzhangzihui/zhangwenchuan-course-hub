@@ -855,7 +855,7 @@
     if (!currentUser) return '<div class="rate-note">登录后可为本课程打 5 星评分（每人每课一次）。</div><button type="button" class="btn-outline small" id="rateLoginBtn">登录后评价</button>';
     if (mine) return '<div class="rate-done"><span class="rate-stars">' + starStr(mine.stars) + '</span> 已评分 ' + mine.stars + ' 星' + (mine.comment ? '　「' + esc(mine.comment) + '」' : '') + '</div><div class="rate-note">每人每课只能评一次，感谢你的反馈。</div>';
     return '<div class="rate-pick" id="ratePick">' + [1, 2, 3, 4, 5].map(function (i) { return '<button type="button" class="rate-star" data-star="' + i + '" aria-label="' + i + ' 星">☆</button>'; }).join('') + '<span class="rate-txt" id="rateTxt">点击星星打分</span></div>' +
-      '<input type="text" id="rateComment" class="rate-input" maxlength="100" placeholder="一句话评价（选填）">' +
+      '<input type="text" id="rateComment" class="rate-input" maxlength="200" placeholder="还有什么想说的（选填）">' +
       '<button type="button" class="btn-primary small" id="rateSubmit">提交评分</button>' +
       '<div class="rate-note">登录用户每人每课只能评一次；评分结果仅讲师后台可见。</div>';
   }
@@ -910,6 +910,35 @@
   }
 
   /* ================= 讲师介绍（首页嵌入，读取 app_config.profile_intro） ================= */
+  /* ================= 课堂实拍（课程评价区，登录后可见） ================= */
+  var GALLERY = [
+    { src: 'img/field/field-01.jpg', cap: '课堂讲解：用真实业务案例把方法讲透' },
+    { src: 'img/field/field-02.jpg', cap: '小班授课：白板推演 + 现场答疑' },
+    { src: 'img/field/field-03.jpg', cap: '全场满座，学员带着自己的业务问题来' },
+    { src: 'img/field/field-04.jpg', cap: '机房实操：边讲边练，讲师逐台指导' },
+    { src: 'img/field/field-05.jpg', cap: '创业训练营：一天课程的全景课堂' },
+    { src: 'img/field/field-06.jpg', cap: '学员现场拍照记录，回去照着做' },
+    { src: 'img/field/field-07.jpg', cap: '分组围桌：现场动手，把方法用起来' }
+  ];
+  function renderGallery() {
+    var strip = $('rvGStrip');
+    if (!strip || !$('rvGallery')) return;
+    if (!GALLERY.length) { $('rvGallery').hidden = true; return; }
+    $('rvGallery').hidden = false;
+    strip.innerHTML = GALLERY.map(function (g, i) {
+      return '<button type="button" class="rv-g-item" data-gi="' + i + '" aria-label="查看大图：' + esc(g.cap) + '"><img src="' + esc(g.src) + '" alt="' + esc(g.cap) + '" loading="lazy"></button>';
+    }).join('');
+    strip.onclick = function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-gi]') : null;
+      if (!t) return;
+      var g = GALLERY[parseInt(t.getAttribute('data-gi'), 10)];
+      if (!g) return;
+      $('photoBig').src = g.src; $('photoBig').alt = g.cap; $('photoCap').textContent = g.cap;
+      $('photoModal').hidden = false;
+    };
+  }
+
+  /* ================= 讲师介绍（首页嵌入，读 app_config.profile_intro） ================= */
   function renderProfileBlock() {
     var el = $('profileIntro'); if (!el) return;
     var p = profileCfg || {};
@@ -917,22 +946,17 @@
     if (!show) { el.hidden = true; if ($('navProfile')) $('navProfile').style.display = 'none'; return; }
     el.hidden = false; if ($('navProfile')) $('navProfile').style.display = '';
     var skills = String(p.skills || '').split(/[,，、]/).map(function (x) { return x.trim(); }).filter(Boolean);
-    var score = (window.REVIEW_DATA && window.REVIEW_DATA.score) ? Math.round(parseFloat(window.REVIEW_DATA.score)) : '';
-    var doms = {}; courses.forEach(function (c) { if (c.domain) doms[c.domain] = 1; });
-    var html = '<div class="pi-head"><h2>讲师介绍</h2><span class="pi-kicker">谁来讲这门课</span></div>' +
-      '<div class="pi-card">' +
+    var photo = p.photo ? String(p.photo) : '';
+    var html = '<div class="pi-head"><h2>讲师介绍</h2></div>' +
+      '<div class="pi-card' + (photo ? ' has-photo' : '') + '">' +
+        (photo ? '<div class="pi-photo"><img src="' + esc(photo) + '" alt="' + esc(p.name || '张闻川 博士') + '" loading="lazy"></div>' : '') +
         '<div class="pi-main">' +
           '<div class="pi-name">' + esc(p.name || '张闻川 博士') + '</div>' +
           (p.title ? '<div class="pi-title">' + esc(p.title) + '</div>' : '') +
           (p.pitch ? '<p class="pi-pitch">' + esc(p.pitch) + '</p>' : '') +
           (p.bio ? '<p class="pi-bio">' + esc(p.bio) + '</p>' : '') +
-          (skills.length ? '<div class="pi-skills">' + skills.map(function (k) { return '<span>' + esc(k) + '</span>'; }).join('') + '</div>' : '') +
           (p.record ? '<div class="pi-record">' + esc(p.record) + '</div>' : '') +
-        '</div>' +
-        '<div class="pi-side">' +
-          (score ? '<div class="pi-score"><b>' + score + '</b><span>分<br>学员评价</span></div>' : '') +
-          '<div class="pi-meta">' + courses.length + ' 门对外课程<br>' + Object.keys(doms).length + ' 个主题领域</div>' +
-          '<button type="button" class="btn-primary small" id="piContactBtn">联系讲师 / 要课纲</button>' +
+          '<div class="pi-actions"><button type="button" class="btn-primary small" id="piContactBtn">联系讲师 / 要课纲</button></div>' +
         '</div>' +
       '</div>';
     el.innerHTML = html;
@@ -1135,6 +1159,9 @@
   function openPrivacy() { if ($('privacyModal')) $('privacyModal').hidden = false; }
   function closePrivacy() { if ($('privacyModal')) $('privacyModal').hidden = true; }
   if ($('privacyClose')) $('privacyClose').onclick = closePrivacy;
+  if ($('photoClose')) $('photoClose').onclick = function () { $('photoModal').hidden = true; };
+  if ($('photoModal')) $('photoModal').addEventListener('click', function (e) { if (e.target === $('photoModal')) $('photoModal').hidden = true; });
+  renderGallery();
   if ($('privacyOk')) $('privacyOk').onclick = closePrivacy;
   if ($('privacyModal')) $('privacyModal').addEventListener('click', function (e) { if (e.target === $('privacyModal')) closePrivacy(); });
   document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-privacy]') : null; if (t) { e.preventDefault(); openPrivacy(); } });

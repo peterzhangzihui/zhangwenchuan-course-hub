@@ -8,7 +8,7 @@
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <link rel="stylesheet" href="style.css?v=16">
 <link rel="stylesheet" href="style2.css?v=16">
-<link rel="stylesheet" href="style3.css?v=19">
+<link rel="stylesheet" href="style3.css?v=20">
 </head>
 <body>
 <!-- ============ 吸顶：导航 + 搜索栏（下滚时收紧折叠） ============ -->
@@ -139,6 +139,10 @@
           <div class="rv-dots" id="rvDots"></div>
           <button class="rv-arrow" id="rvNext" type="button" aria-label="下一批评价">›</button>
         </div>
+      </div>
+      <div class="rv-gallery" id="rvGallery" hidden>
+        <div class="rv-g-head"><h3>课堂实拍</h3><span>往期企业内训现场 · 学员以背影或远景入镜</span></div>
+        <div class="rv-g-strip" id="rvGStrip"></div>
       </div>
     </div>
   </section>
@@ -406,6 +410,14 @@
   </div>
 </div>
 
+<div class="modal" id="photoModal" hidden role="dialog" aria-modal="true" aria-label="课堂实拍大图">
+  <div class="photo-card">
+    <button class="drawer-close modal-close" id="photoClose" type="button" aria-label="关闭">×</button>
+    <img id="photoBig" src="" alt="课堂实拍">
+    <div class="photo-cap" id="photoCap"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
@@ -413,6 +425,6 @@
 <script src="data.js?v=16"></script>
 <script src="search.js?v=18"></script>
 <script src="reviews.js?v=16"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

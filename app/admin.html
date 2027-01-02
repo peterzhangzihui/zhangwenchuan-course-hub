@@ -117,7 +117,7 @@ label.f textarea{min-height:60px}
     <section id="tab-heat" class="hidden">
       <div class="panel">
         <h3>课程热度（仅后台可见，前台不展示）</h3>
-        <p class="muted" style="margin:0 0 10px">口径：搜索命中 = 搜索时进入结果列表的次数（2027-01-02 起记录）；查看大纲 = 打开课程详情；咨询 = 点击「联系讲师/获取课纲」；提需求 = 实际提交的需求数；收藏 = 加入收藏次数；评分 = 登录用户 5 星评分。按「查看大纲」降序，不设人为加权分；样本少于 10 份的评分不外发。</p>
+        <p class="muted" style="margin:0 0 10px">口径：搜索命中 = 搜索时进入结果列表的次数（2027-01-02 起记录）；查看大纲 = 打开课程详情；咨询 = 点击「联系讲师/获取课纲」；提需求 = 实际提交的需求数；收藏 = 加入收藏次数；评分 = 登录用户 5 星评分；评分数 = 评分人数（每人每课只评一次，仅后台可见，前台不展示）。按「查看大纲」降序，不设人为加权分；样本少于 10 份的评分不外发。</p>
         <div id="heatBox"></div>
       </div>
       <div class="panel">
@@ -215,6 +215,11 @@ label.f textarea{min-height:60px}
         </div>
         <label class="f">一句话定位<input id="pfPitch" placeholder="如：把AI从概念讲到能落地的工作流"></label>
         <label class="f">个人简介<textarea id="pfBio" rows="5" placeholder="3–6 句：背景、专注方向、授课风格"></textarea></label>
+        <label class="f">头像照片<select id="pfPhoto">
+          <option value="">不显示照片</option>
+          <option value="img/lecturer-1.jpg">职业形象照 A（正面自然站姿）</option>
+          <option value="img/lecturer-2.jpg">职业形象照 B（一手插兜，一手整理西装）</option>
+        </select></label>
         <label class="f">擅长领域（逗号分隔）<input id="pfSkills" placeholder="如：企业AI内训, AI工作流落地, 智能体搭建"></label>
         <label class="f">代表经历 / 服务过的客户（脱敏后使用）<textarea id="pfRecord" rows="4" placeholder="不要写未授权公开的客户名，写行业 + 规模 + 成果即可"></textarea></label>
         <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="pfPublic" type="checkbox" style="width:auto"> 允许在首页对外展示</label>
@@ -244,7 +249,7 @@ label.f textarea{min-height:60px}
 <script src="cloud-config.js?v=16"></script>
 <script src="data.js"></script>
 <script src="audit_data.js"></script>
-<script src="admin.js?v=24"></script>
+<script src="admin.js?v=25"></script>
 <script>document.getElementById("backHome").href="index.html"+location.search;</script>
 </body>
 </html>
