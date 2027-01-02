@@ -200,7 +200,11 @@ tr.row-weak .c-name .t-title .badge.weak{margin-right:4px;font-size:11px;padding
 .pi-actions{margin-top:14px}
 @media (max-width:760px){.pi-card.has-photo{grid-template-columns:1fr}.pi-photo{max-width:170px;margin:0 auto}}
 
-/* ===== 课堂实拍（评价区图片墙） ===== */
+/* ===== 课堂实拍（独立区块 · 公开可见） ===== */
+.gallery-sec{padding:44px 0 4px}
+.gallery-sec .rv-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.gs-sub{font-size:13px;color:var(--ink-3)}
+.gallery-sec .rv-gallery{margin-top:14px}
 .rv-gallery{grid-column:1/-1;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 14px 14px}
 .rv-g-head{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;flex-wrap:wrap}
 .rv-g-head h3{margin:0;font-size:16px;font-weight:700;color:#0e1a2b}

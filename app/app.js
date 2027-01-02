@@ -369,6 +369,7 @@
     if (flags.quota_panel === false) { $('quotaBar').style.display = 'none'; $('quotaTip').style.display = 'none'; }
     if (flags.lead_cta === false) { $('askBtn').style.display = 'none'; }
     if ($('dlOutlineBtn')) $('dlOutlineBtn').hidden = flags.outline_download !== true;
+    renderGallery();
   }
 
   /* ================= 检索额度（未登录可体验 3 次；登录后 10 次/天） ================= */
@@ -910,7 +911,7 @@
   }
 
   /* ================= 讲师介绍（首页嵌入，读取 app_config.profile_intro） ================= */
-  /* ================= 课堂实拍（课程评价区，登录后可见） ================= */
+  /* ================= 课堂实拍（独立区块 · 公开可见 · 受后台 field_gallery 开关控制） ================= */
   var GALLERY = [
     { src: 'img/field/field-01.jpg', cap: '课堂讲解：用真实业务案例把方法讲透' },
     { src: 'img/field/field-02.jpg', cap: '小班授课：白板推演 + 现场答疑' },
@@ -921,10 +922,11 @@
     { src: 'img/field/field-07.jpg', cap: '分组围桌：现场动手，把方法用起来' }
   ];
   function renderGallery() {
-    var strip = $('rvGStrip');
-    if (!strip || !$('rvGallery')) return;
-    if (!GALLERY.length) { $('rvGallery').hidden = true; return; }
-    $('rvGallery').hidden = false;
+    var strip = $('rvGStrip'), sec = $('gallerySec');
+    if (!strip || !sec) return;
+    // 默认显示（公开可见，不跟评价区的登录墙走）；后台「功能入口可见性」取消勾选 field_gallery 即隐藏
+    if (flags.field_gallery === false || !GALLERY.length) { sec.hidden = true; return; }
+    sec.hidden = false;
     strip.innerHTML = GALLERY.map(function (g, i) {
       return '<button type="button" class="rv-g-item" data-gi="' + i + '" aria-label="查看大图：' + esc(g.cap) + '"><img src="' + esc(g.src) + '" alt="' + esc(g.cap) + '" loading="lazy"></button>';
     }).join('');
